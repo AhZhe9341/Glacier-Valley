@@ -56,6 +56,245 @@ function mergeBatch(geos) {
   return merged;
 }
 
+// Procedural sculpted wooden alpine rowboat (ExtrudeGeometry hull shell, gunwales, thwarts & resting oars — 1 batched draw call)
+function buildMooredRowboatGeo() {
+  const parts = [];
+  const mat4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const posV = new THREE.Vector3();
+  const scaleV = new THREE.Vector3(1, 1, 1);
+
+  // Outer hull planform shape (length 3.85m along X, beam 1.38m along Y) -> extruded vertically & tapered into graceful boat hull
+  const makeHullProfile = (inset = 0) => {
+    const L = 1.92 - inset * 1.35;
+    const W = 0.69 - inset;
+    const s = new THREE.Shape();
+    s.moveTo(L, 0); // pointed bow (+X)
+    s.bezierCurveTo(L * 0.56, W * 0.96, -L * 0.32, W * 1.05, -L * 0.92, W * 0.62);
+    s.lineTo(-L, W * 0.50); // transom stern (-X)
+    s.lineTo(-L, -W * 0.50);
+    s.lineTo(-L * 0.92, -W * 0.62);
+    s.bezierCurveTo(-L * 0.32, -W * 1.05, L * 0.56, -W * 0.96, L, 0);
+    return s;
+  };
+
+  // Hollowed side-wall shell via ExtrudeGeometry with inner hole path
+  const wallShape = makeHullProfile(0.0);
+  const innerHole = new THREE.Path(makeHullProfile(0.085).getPoints(28));
+  wallShape.holes.push(innerHole);
+
+  const hullWallGeo = new THREE.ExtrudeGeometry(wallShape, {
+    depth: 0.54,
+    steps: 4,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.02,
+    bevelSegments: 2,
+    curveSegments: 24,
+  });
+  // Rotate so extrusion depth runs upward along +Y, bow points toward -Z (facing out to lake)
+  hullWallGeo.rotateX(-Math.PI / 2);
+  hullWallGeo.rotateY(Math.PI / 2);
+
+  // Shape natural flare (narrower chine near keel, wider sheer at gunwale, subtle bow rise)
+  const wp = hullWallGeo.attributes.position;
+  const wCols = new Float32Array(wp.count * 3);
+  for (let i = 0; i < wp.count; i++) {
+    const x = wp.getX(i);
+    const y = wp.getY(i);
+    const z = wp.getZ(i);
+    const yNorm = THREE.MathUtils.clamp(y / 0.54, 0, 1);
+    const flare = 0.72 + 0.30 * Math.pow(yNorm, 0.72);
+    // Subtle graceful sheer curve (bow & stern lift slightly)
+    const sheer = Math.pow(Math.abs(z) / 1.92, 2.0) * 0.14 * yNorm;
+    wp.setXYZ(i, x * flare, y + sheer - 0.14, z * (0.90 + 0.10 * yNorm));
+    // Darker wet waterline near hull bottom
+    const shade = 0.54 + 0.46 * yNorm;
+    wCols[i * 3] = shade;
+    wCols[i * 3 + 1] = shade;
+    wCols[i * 3 + 2] = shade;
+  }
+  hullWallGeo.setAttribute('color', new THREE.BufferAttribute(wCols, 3));
+  hullWallGeo.computeVertexNormals();
+  parts.push(hullWallGeo);
+
+  // Solid bottom hull floorboard slab (ExtrudeGeometry)
+  const floorShape = makeHullProfile(0.075);
+  const floorGeo = new THREE.ExtrudeGeometry(floorShape, {
+    depth: 0.075,
+    bevelEnabled: false,
+    curveSegments: 20,
+  });
+  floorGeo.rotateX(-Math.PI / 2);
+  floorGeo.rotateY(Math.PI / 2);
+  const fp = floorGeo.attributes.position;
+  const fCols = new Float32Array(fp.count * 3);
+  for (let i = 0; i < fp.count; i++) {
+    fp.setXYZ(i, fp.getX(i) * 0.74, fp.getY(i) - 0.14, fp.getZ(i) * 0.90);
+    fCols[i * 3] = 0.62;
+    fCols[i * 3 + 1] = 0.60;
+    fCols[i * 3 + 2] = 0.56;
+  }
+  floorGeo.setAttribute('color', new THREE.BufferAttribute(fCols, 3));
+  floorGeo.computeVertexNormals();
+  parts.push(floorGeo);
+
+  // Cross-thwart bench seats (bow bench, mid rowing thwart, stern bench)
+  const benches = [
+    { z: -1.15, w: 0.78, d: 0.28, y: 0.24 },
+    { z: -0.05, w: 1.18, d: 0.30, y: 0.22 },
+    { z: 1.25, w: 0.94, d: 0.32, y: 0.24 },
+  ];
+  for (const b of benches) {
+    const bg = new THREE.BoxGeometry(b.w, 0.055, b.d);
+    applyBottomAO(bg, -0.03, 0.03, 0.68);
+    bg.translate(0, b.y, b.z);
+    parts.push(bg);
+  }
+
+  // Two resting wooden oars tucked diagonally inside the rowboat (shaft + ExtrudeGeometry oar blade)
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0, -0.025);
+  bladeShape.quadraticCurveTo(0.32, -0.068, 0.56, -0.052);
+  bladeShape.quadraticCurveTo(0.62, 0.0, 0.56, 0.052);
+  bladeShape.quadraticCurveTo(0.32, 0.068, 0, 0.025);
+  bladeShape.closePath();
+
+  for (const side of [-1, 1]) {
+    const shaft = new THREE.CylinderGeometry(0.021, 0.024, 1.95, 7);
+    shaft.rotateX(Math.PI / 2);
+    applyBottomAO(shaft, -0.025, 0.025, 0.75);
+
+    const blade = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.018, bevelEnabled: false });
+    blade.rotateX(-Math.PI / 2);
+    blade.rotateY(-Math.PI / 2);
+    blade.translate(0, -0.009, 0.96);
+    applyBottomAO(blade, -0.015, 0.015, 0.78);
+
+    const oarParts = [shaft, blade];
+    const oarMerged = mergeBatch(oarParts);
+    euler.set(0.05, side * 0.14, side * 0.04, 'YXZ');
+    quat.setFromEuler(euler);
+    posV.set(side * 0.24, 0.295, 0.08 + side * 0.08);
+    mat4.compose(posV, quat, scaleV);
+    oarMerged.applyMatrix4(mat4);
+    oarMerged.computeVertexNormals();
+    parts.push(oarMerged);
+  }
+
+  return mergeBatch(parts);
+}
+
+// Sculpted Brass Hurricane Oil Lantern via LatheGeometry (metal body + bulging glass globe + inner flame)
+function buildHurricaneLanternGeos() {
+  // 1. Turned brass base, oil fount, upper gallery & vented rain hood
+  const baseProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.115, 0.0),
+    new THREE.Vector2(0.118, 0.022),
+    new THREE.Vector2(0.095, 0.045),
+    new THREE.Vector2(0.105, 0.085),
+    new THREE.Vector2(0.082, 0.118),
+    new THREE.Vector2(0.058, 0.132),
+    new THREE.Vector2(0.064, 0.148),
+  ];
+  const baseGeo = new THREE.LatheGeometry(baseProfile, 16);
+  applyBottomAO(baseGeo, 0.0, 0.15, 0.48);
+
+  const capProfile = [
+    new THREE.Vector2(0.062, 0.318),
+    new THREE.Vector2(0.092, 0.332),
+    new THREE.Vector2(0.112, 0.342),
+    new THREE.Vector2(0.098, 0.362),
+    new THREE.Vector2(0.058, 0.398),
+    new THREE.Vector2(0.042, 0.432),
+    new THREE.Vector2(0.022, 0.452),
+    new THREE.Vector2(0.0, 0.458),
+  ];
+  const capGeo = new THREE.LatheGeometry(capProfile, 16);
+  applyBottomAO(capGeo, 0.31, 0.46, 0.72);
+
+  // Two slender side air-tubes framing the glass chimney + top carrying ring
+  const metalParts = [baseGeo, capGeo];
+  for (const side of [-1, 1]) {
+    const tubeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.092, 0.088, 0),
+      new THREE.Vector3(side * 0.122, 0.225, 0),
+      new THREE.Vector3(side * 0.072, 0.355, 0),
+    ]);
+    const tube = new THREE.TubeGeometry(tubeCurve, 10, 0.0085, 6, false);
+    applyBottomAO(tube, 0.08, 0.36, 0.65);
+    metalParts.push(tube);
+  }
+  const ring = new THREE.TorusGeometry(0.028, 0.0055, 6, 12);
+  ring.translate(0, 0.478, 0);
+  applyBottomAO(ring, 0.44, 0.51, 0.85);
+  metalParts.push(ring);
+
+  const metalGeo = mergeBatch(metalParts);
+
+  // 2. Bulging borosilicate hurricane glass globe (LatheGeometry)
+  const glassProfile = [
+    new THREE.Vector2(0.055, 0.145),
+    new THREE.Vector2(0.076, 0.185),
+    new THREE.Vector2(0.084, 0.235),
+    new THREE.Vector2(0.074, 0.285),
+    new THREE.Vector2(0.058, 0.322),
+  ];
+  const glassGeo = new THREE.LatheGeometry(glassProfile, 16);
+
+  // 3. Teardrop oil wick flame (LatheGeometry)
+  const flameProfile = [
+    new THREE.Vector2(0.0, 0.168),
+    new THREE.Vector2(0.017, 0.184),
+    new THREE.Vector2(0.021, 0.208),
+    new THREE.Vector2(0.012, 0.238),
+    new THREE.Vector2(0.0, 0.262),
+  ];
+  const flameGeo = new THREE.LatheGeometry(flameProfile, 10);
+
+  return { metalGeo, glassGeo, flameGeo };
+}
+
+// Sculpted Beveled Wooden Elevation Plaque (ExtrudeGeometry with normalized front-face UVs)
+function buildSignPlaqueGeo(width = 1.48, height = 0.74, depth = 0.07) {
+  const hw = width * 0.5;
+  const hh = height * 0.5;
+  const r = 0.06;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hh);
+  shape.lineTo(hw - r, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  shape.lineTo(hw, hh - r);
+  shape.quadraticCurveTo(hw, hh, hw - r, hh);
+  shape.lineTo(-hw + r, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  shape.lineTo(-hw, -hh + r);
+  shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.018,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+
+  // Normalize UVs cleanly onto [0, 1] so Canvas signboard lettering maps pixel-sharp onto both faces
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const u = THREE.MathUtils.clamp((pos.getX(i) + hw) / width, 0, 1);
+    const v = THREE.MathUtils.clamp((pos.getY(i) + hh) / height, 0, 1);
+    uv.setXY(i, u, v);
+  }
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createLandmarksSystem(scene, payload, textures, getHeight) {
   const group = new THREE.Group();
   scene.add(group);
@@ -144,6 +383,31 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
   });
   enhancePropMaterial(logMat);
 
+  const boatMat = new THREE.MeshStandardMaterial({
+    map: textures.boatWoodTex,
+    roughness: 0.72,
+    metalness: 0.04,
+    color: 0xc8b8a4,
+    vertexColors: true,
+  });
+  enhancePropMaterial(boatMat);
+
+  const signMat = new THREE.MeshStandardMaterial({
+    map: textures.signTex,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  enhancePropMaterial(signMat);
+
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xb98d4b,
+    roughness: 0.34,
+    metalness: 0.82,
+    vertexColors: true,
+  });
+  enhancePropMaterial(brassMat);
+
+  // 1. Batched Pier Deck, Stringers & Shore Ramp
   const halfW = PIER.width * 0.5;
   const pierLen = PIER.zStart - PIER.zEnd;
   const shoreH = getHeight(PIER.x, PIER.rampEndZ);
@@ -192,9 +456,12 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
   deckMesh.receiveShadow = true;
   group.add(deckMesh);
 
+  // 2. Batched Pier Pilings, Bollards & Signpost Timber Frame
   const postRows = [50.2, 46.8, 43.2, 39.6, 36.1];
   const postGeos = [];
   const ropePtsLeft = [];
+  const frontRightBollardPos = new THREE.Vector3(PIER.x + (halfW - 0.16), PIER.deckY + 0.88, 36.1);
+
   for (let r = 0; r < postRows.length; r++) {
     const pz = postRows[r];
     for (const side of [-1, 1]) {
@@ -217,10 +484,60 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
       }
     }
   }
+
+  // Sculpted Alpine Wooden Elevation Signpost Frame (batched directly into postsMesh!)
+  const signX = PIER.x - 2.25;
+  const signZ = 51.35;
+  const signGroundY = getHeight(signX, signZ);
+  const signYaw = 0.24; // angled softly toward hikers approaching or departing pier
+
+  for (const offset of [-0.58, 0.58]) {
+    const postH = 2.45;
+    const sp = new THREE.CylinderGeometry(0.068, 0.082, postH, 8, 3);
+    applyBottomAO(sp, -postH * 0.5, postH * 0.5, 0.28);
+    const rx = signX + Math.cos(signYaw) * offset;
+    const rz = signZ - Math.sin(signYaw) * offset;
+    sp.translate(rx, signGroundY + postH * 0.5 - 0.18, rz);
+    postGeos.push(sp);
+  }
+  // Carved timber gable snow-cap eaves over signboard (ExtrudeGeometry)
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-0.28, 0.0);
+  roofShape.lineTo(0.0, 0.16);
+  roofShape.lineTo(0.28, 0.0);
+  roofShape.lineTo(0.24, -0.04);
+  roofShape.lineTo(0.0, 0.09);
+  roofShape.lineTo(-0.24, -0.04);
+  roofShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 1.72, bevelEnabled: false });
+  roofGeo.translate(0, 0, -0.86);
+  roofGeo.rotateY(Math.PI / 2 + signYaw);
+  applyBottomAO(roofGeo, -0.05, 0.16, 0.58);
+  roofGeo.translate(signX, signGroundY + 2.18, signZ);
+  postGeos.push(roofGeo);
+
   const postsMesh = new THREE.Mesh(mergeBatch(postGeos), postMat);
   postsMesh.castShadow = true;
   postsMesh.receiveShadow = true;
   group.add(postsMesh);
+
+  // Beveled Elevation Signboard Plaque (ExtrudeGeometry + Canvas PBR signTex)
+  const signPlaqueMesh = new THREE.Mesh(buildSignPlaqueGeo(1.48, 0.74, 0.07), signMat);
+  signPlaqueMesh.position.set(signX, signGroundY + 1.68, signZ);
+  signPlaqueMesh.rotation.y = signYaw;
+  signPlaqueMesh.castShadow = true;
+  signPlaqueMesh.receiveShadow = true;
+  group.add(signPlaqueMesh);
+
+  // 3. Batched Pier Hemp Ropes + Slack Boat Mooring Line
+  const boatPivotPos = new THREE.Vector3(PIER.x + 2.95, WORLD.WATER_LEVEL + 0.06, 38.4);
+  const boatBaseYaw = -0.18;
+  // Bow cleat world position (bow sits at local -Z = -1.82m)
+  const bowCleatWorld = new THREE.Vector3(
+    boatPivotPos.x - Math.sin(boatBaseYaw) * 1.80,
+    WORLD.WATER_LEVEL + 0.44,
+    boatPivotPos.z - Math.cos(boatBaseYaw) * 1.80
+  );
 
   const ropeGeos = [];
   for (let i = 0; i < ropePtsLeft.length - 1; i++) {
@@ -230,10 +547,87 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     ropeGeos.push(new THREE.TubeGeometry(curve, 12, 0.024, 6, false));
   }
+  // Mooring line from front-right bollard to rowboat bow cleat
+  const bollardTie = new THREE.Vector3(frontRightBollardPos.x, frontRightBollardPos.y - 0.22, frontRightBollardPos.z);
+  const moorMid = new THREE.Vector3(
+    (bollardTie.x + bowCleatWorld.x) * 0.5 + 0.14,
+    Math.min(bollardTie.y, bowCleatWorld.y) - 0.24,
+    (bollardTie.z + bowCleatWorld.z) * 0.5
+  );
+  ropeGeos.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(bollardTie, moorMid, bowCleatWorld), 14, 0.020, 6, false));
+
   const ropeMesh = new THREE.Mesh(mergeBatch(ropeGeos), ropeMat);
   ropeMesh.castShadow = true;
   group.add(ropeMesh);
 
+  // 4. Moored Wooden Alpine Rowboat (1 batched draw call, gently bobbing & rolling with lake waves)
+  const boatMesh = new THREE.Mesh(buildMooredRowboatGeo(), boatMat);
+  boatMesh.position.copy(boatPivotPos);
+  boatMesh.rotation.order = 'YXZ';
+  boatMesh.rotation.y = boatBaseYaw;
+  boatMesh.castShadow = true;
+  boatMesh.receiveShadow = true;
+  group.add(boatMesh);
+
+  // 5. Brass Hurricane Oil Lantern atop Front-Right Bollard (LatheGeometry + auto-lit at twilight/night)
+  const { metalGeo, glassGeo, flameGeo } = buildHurricaneLanternGeos();
+  const lanternGroup = new THREE.Group();
+  lanternGroup.position.set(frontRightBollardPos.x, frontRightBollardPos.y, frontRightBollardPos.z);
+  group.add(lanternGroup);
+
+  const lanternMetalMesh = new THREE.Mesh(metalGeo, brassMat);
+  lanternMetalMesh.castShadow = true;
+  lanternMetalMesh.receiveShadow = true;
+  lanternGroup.add(lanternMetalMesh);
+
+  const lanternGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xd8d2c5,
+    emissive: new THREE.Color(0xff9a38),
+    emissiveIntensity: 0.0,
+    roughness: 0.18,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.52,
+  });
+  const lanternGlassMesh = new THREE.Mesh(glassGeo, lanternGlassMat);
+  lanternGroup.add(lanternGlassMesh);
+
+  const flameMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(6.2, 3.3, 1.0), // HDR warm flame core for natural subtle Bloom & reflection
+    transparent: true,
+    opacity: 0.0,
+  });
+  const flameMesh = new THREE.Mesh(flameGeo, flameMat);
+  lanternGroup.add(flameMesh);
+
+  const haloMat = new THREE.SpriteMaterial({
+    map: textures.lanternHaloTex,
+    color: new THREE.Color(2.4, 1.35, 0.55),
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const haloSprite = new THREE.Sprite(haloMat);
+  haloSprite.position.set(0, 0.225, 0);
+  haloSprite.scale.set(1.25, 1.25, 1.0);
+  lanternGroup.add(haloSprite);
+
+  const lanternLight = new THREE.PointLight(0xff9b3d, 0.0, 20, 1.55);
+  lanternLight.position.set(0, 0.25, 0);
+  lanternGroup.add(lanternLight);
+
+  const lanternWorldPos = new THREE.Vector3(
+    frontRightBollardPos.x,
+    frontRightBollardPos.y + 0.24,
+    frontRightBollardPos.z
+  );
+  const lanternState = {
+    pos: lanternWorldPos,
+    intensity: 0.0,
+  };
+
+  // 6. Batched Alpine Trail Cairns
   const cairnGeos = [];
   const stones = [
     { r: 0.48, h: 0.28, y: 0.14, dx: 0.0, dz: 0.0 },
@@ -264,6 +658,7 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
   cairnMesh.receiveShadow = true;
   group.add(cairnMesh);
 
+  // 7. Batched Fallen Mossy Driftwood Logs
   const { logs } = payload;
   const logGeos = [];
   for (let i = 0; i < logs.length; i += 7) {
@@ -315,14 +710,59 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     return null;
   }
 
-  function update(skyState, weatherState) {
+  function update(elapsed, skyState, weatherState) {
     sharedUniforms.uWetness.value = weatherState.wetness;
     sharedUniforms.uFogColor.value.copy(skyState.fogColor);
     sharedUniforms.uFogDensity.value = 0.0021 * weatherState.fogMult;
+
+    // Gentle wave-driven bobbing, rolling & yaw sway for the moored wooden rowboat
+    const wind = weatherState.effectiveWind;
+    const waveAmp = 0.022 + wind * 0.048;
+    const heave = Math.sin(elapsed * 1.45 + 0.4) * waveAmp + Math.sin(elapsed * 2.35) * waveAmp * 0.35;
+    const roll = Math.sin(elapsed * 1.18 + 1.2) * (0.028 + wind * 0.055);
+    const pitch = Math.cos(elapsed * 1.52) * (0.016 + wind * 0.032);
+    const yawSway = Math.sin(elapsed * 0.42) * (0.032 + wind * 0.04);
+
+    boatMesh.position.y = boatPivotPos.y + heave;
+    boatMesh.rotation.set(pitch, boatBaseYaw + yawSway, roll);
+
+    // Auto-ignite brass hurricane lantern at twilight, night, or heavy storm gloom
+    const gloomBoost = weatherState.cloudDarkness > 0.42 ? (weatherState.cloudDarkness - 0.42) * 1.4 : 0.0;
+    const darkMask = THREE.MathUtils.clamp(
+      (1.0 - THREE.MathUtils.smoothstep(skyState.sunElev, -0.02, 0.16)) + gloomBoost * 0.55,
+      0.0,
+      1.0
+    );
+
+    // Subtle organic flame flicker modulated by mountain wind
+    const flicker =
+      1.0 +
+      Math.sin(elapsed * 9.3) * 0.055 +
+      Math.sin(elapsed * 17.7 + 1.3) * 0.035 * (0.6 + wind * 0.9);
+    const lit = darkMask * flicker;
+
+    lanternLight.intensity = lit * 3.8;
+    lanternGlassMat.emissiveIntensity = lit * 2.8;
+    lanternGlassMat.opacity = 0.46 + darkMask * 0.36;
+    flameMat.opacity = darkMask;
+    flameMesh.visible = darkMask > 0.01;
+    flameMesh.scale.set(
+      1.0 + Math.sin(elapsed * 14.0) * 0.06,
+      0.92 + flicker * 0.12,
+      1.0 + Math.cos(elapsed * 12.5) * 0.06
+    );
+    haloSprite.visible = darkMask > 0.01;
+    haloMat.opacity = darkMask * (0.62 + 0.14 * flicker);
+    const haloSize = 1.05 + lit * 0.32;
+    haloSprite.scale.set(haloSize, haloSize, 1.0);
+
+    lanternState.intensity = lit;
+    return lanternState;
   }
 
   return {
     group,
+    lanternState,
     getWalkableDeckHeight,
     update,
   };

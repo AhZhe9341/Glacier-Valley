@@ -48,6 +48,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     uFogColor: { value: new THREE.Color(0.60, 0.70, 0.78) },
     uFogDensity: { value: 0.0021 },
     uNightFactor: { value: 0.0 },
+    uLanternPos: { value: new THREE.Vector3(15.34, 2.04, 36.1) },
+    uLanternIntensity: { value: 0.0 },
     uRipples: { value: ripples },
   };
 
@@ -94,6 +96,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
       uniform vec3 uFogColor;
       uniform float uFogDensity;
       uniform float uNightFactor;
+      uniform vec3 uLanternPos;
+      uniform float uLanternIntensity;
       uniform vec4 uRipples[${MAX_RIPPLES}];
 
       varying vec3 vWorldPos;
@@ -208,6 +212,20 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
         float specWide = pow(max(0.0, NdotH), 28.0) * 0.28;
         col += uSunColor * (specTight + specWide) * dayLit;
 
+        // Warm wave-stretched brass hurricane lantern reflection column across the lake at dusk/night
+        if (uLanternIntensity > 0.01 && gl_FrontFacing) {
+          vec3 toLantern = uLanternPos - vWorldPos;
+          float lDist = length(toLantern);
+          vec3 L = toLantern / max(0.05, lDist);
+          vec3 HL = normalize(L + V);
+          // Slightly anisotropically stretched normal tilts mirror reflection vertically into a shimmering pillar
+          vec3 Ncol = normalize(vec3(N.x * 1.45, 1.0, N.z * 0.72));
+          float specL = pow(max(0.0, dot(Ncol, HL)), mix(140.0, 32.0, localRough));
+          float glowL = pow(max(0.0, dot(N, HL)), 14.0) * 0.16;
+          float atten = 1.0 / (1.0 + lDist * lDist * 0.0042);
+          col += vec3(1.0, 0.54, 0.16) * (specL * 2.8 + glowL) * atten * uLanternIntensity;
+        }
+
         // Restrained organic shoreline foam & stream-inlet foam
         float shoreNoise = cNoise(vWorldPos.xz * 1.4 + vec2(uTime * 0.35, -uTime * 0.25));
         float shoreWave = sin(depth * 14.0 - uTime * 2.6 + shoreNoise * 4.0) * 0.5 + 0.5;
@@ -305,7 +323,7 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     }
   }
 
-  function update(elapsed, skyState, weatherState) {
+  function update(elapsed, skyState, weatherState, lanternState) {
     uniforms.uTime.value = elapsed;
     uniforms.uWindSpeed.value = weatherState.effectiveWind;
     uniforms.uCloudCover.value = weatherState.cloudCover;
@@ -317,6 +335,10 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     uniforms.uFogColor.value.copy(skyState.fogColor);
     uniforms.uFogDensity.value = 0.0021 * weatherState.fogMult;
     uniforms.uNightFactor.value = skyState.nightFactor;
+    if (lanternState) {
+      uniforms.uLanternPos.value.copy(lanternState.pos);
+      uniforms.uLanternIntensity.value = lanternState.intensity;
+    }
   }
 
   return {

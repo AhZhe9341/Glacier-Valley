@@ -12,7 +12,6 @@ export function createProceduralTextures() {
   const spruceCanvas = makeCanvas(256, 256);
   const sctx = spruceCanvas.getContext('2d');
   sctx.clearRect(0, 0, 256, 256);
-  // Central woody twig
   sctx.strokeStyle = '#362a20';
   sctx.lineWidth = 4;
   sctx.beginPath();
@@ -20,7 +19,6 @@ export function createProceduralTextures() {
   sctx.lineTo(128, 22);
   sctx.stroke();
 
-  // Layered dark-to-bright conifer needles
   for (let pass = 0; pass < 3; pass++) {
     const count = pass === 0 ? 220 : pass === 1 ? 180 : 110;
     for (let i = 0; i < count; i++) {
@@ -45,7 +43,6 @@ export function createProceduralTextures() {
       sctx.lineTo(ex, ey);
       sctx.stroke();
 
-      // Secondary sub-needles
       if (pass > 0) {
         for (let k = 1; k <= 3; k++) {
           const u = k / 4;
@@ -68,10 +65,8 @@ export function createProceduralTextures() {
   const impCanvas = makeCanvas(256, 512);
   const ictx = impCanvas.getContext('2d');
   ictx.clearRect(0, 0, 256, 512);
-  // Trunk
   ictx.fillStyle = '#2d231b';
   ictx.fillRect(121, 360, 14, 150);
-  // 11 tiered drooping spruce crowns
   for (let tier = 0; tier < 11; tier++) {
     const f = tier / 10;
     const cy = 44 + f * 370;
@@ -144,7 +139,6 @@ export function createProceduralTextures() {
   const wctx = woodCanvas.getContext('2d');
   wctx.fillStyle = '#6c6358';
   wctx.fillRect(0, 0, 256, 256);
-  // Subtle wood grain + silvery weathered patina + moss tint at edges
   for (let y = 0; y < 256; y += 2) {
     const n = Math.sin(y * 0.18) * 10 + Math.sin(y * 0.67) * 5;
     const r = Math.max(30, Math.min(180, Math.floor(104 + n)));
@@ -153,7 +147,6 @@ export function createProceduralTextures() {
     wctx.fillStyle = `rgb(${r},${g},${b})`;
     wctx.fillRect(0, y, 256, 2);
   }
-  // Plank cracks & dark grain streaks
   for (let i = 0; i < 90; i++) {
     const x = ((Math.sin(i * 17.1) * 9999) % 1 + 1) % 1 * 256;
     const y = ((Math.sin(i * 43.7) * 9999) % 1 + 1) % 1 * 256;
@@ -184,6 +177,117 @@ export function createProceduralTextures() {
   }
   const mistTex = new THREE.CanvasTexture(mistCanvas);
 
+  // 7. Aged Varnished Larch Clinker-Plank Texture (for Moored Rowboat)
+  const boatCanvas = makeCanvas(256, 256);
+  const btctx = boatCanvas.getContext('2d');
+  btctx.fillStyle = '#5a3f2d';
+  btctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 2) {
+    const grain = Math.sin(y * 0.23) * 9 + Math.sin(y * 0.85) * 4;
+    const strake = (y % 36 < 3) ? -22 : 0;
+    const r = Math.max(24, Math.min(185, Math.floor(96 + grain + strake)));
+    const g = Math.max(18, Math.min(155, Math.floor(68 + grain * 0.78 + strake * 0.8)));
+    const b = Math.max(14, Math.min(130, Math.floor(47 + grain * 0.62 + strake * 0.7)));
+    btctx.fillStyle = `rgb(${r},${g},${b})`;
+    btctx.fillRect(0, y, 256, 2);
+  }
+  // Subtle copper rivets along clinker strake overlaps
+  btctx.fillStyle = 'rgba(176, 134, 82, 0.48)';
+  for (let row = 35; row < 256; row += 36) {
+    for (let x = 14; x < 256; x += 28) {
+      btctx.beginPath();
+      btctx.arc(x, row, 1.8, 0, Math.PI * 2);
+      btctx.fill();
+    }
+  }
+  const boatWoodTex = new THREE.CanvasTexture(boatCanvas);
+  boatWoodTex.wrapS = boatWoodTex.wrapT = THREE.RepeatWrapping;
+  boatWoodTex.colorSpace = THREE.SRGBColorSpace;
+  boatWoodTex.anisotropy = 4;
+
+  // 8. Alpine Wooden Elevation & Trail Signboard Texture (512x256)
+  const signCanvas = makeCanvas(512, 256);
+  const snctx = signCanvas.getContext('2d');
+  snctx.fillStyle = '#4f3f30';
+  snctx.fillRect(0, 0, 512, 256);
+  // Horizontal weathered cedar wood grain
+  for (let y = 0; y < 256; y += 2) {
+    const g = Math.sin(y * 0.16) * 8 + Math.cos(y * 0.51) * 4;
+    const plankGap = (y === 84 || y === 170) ? -24 : 0;
+    const r = Math.max(28, Math.min(140, Math.floor(82 + g + plankGap)));
+    const gr = Math.max(24, Math.min(125, Math.floor(66 + g * 0.88 + plankGap)));
+    const b = Math.max(18, Math.min(110, Math.floor(51 + g * 0.75 + plankGap)));
+    snctx.fillStyle = `rgb(${r},${gr},${b})`;
+    snctx.fillRect(0, y, 512, 2);
+  }
+  // Routed recessed border
+  snctx.strokeStyle = 'rgba(30, 22, 16, 0.72)';
+  snctx.lineWidth = 6;
+  snctx.strokeRect(14, 14, 484, 228);
+  snctx.strokeStyle = 'rgba(218, 206, 184, 0.32)';
+  snctx.lineWidth = 2;
+  snctx.strokeRect(21, 21, 470, 214);
+
+  // Corner iron rivets
+  snctx.fillStyle = '#262422';
+  for (const [bx, by] of [[32, 32], [480, 32], [32, 224], [480, 224]]) {
+    snctx.beginPath();
+    snctx.arc(bx, by, 5.5, 0, Math.PI * 2);
+    snctx.fill();
+  }
+
+  // Carved / off-white alpine enamel typography
+  snctx.textAlign = 'center';
+  snctx.fillStyle = 'rgba(20, 15, 11, 0.65)';
+  snctx.font = 'bold 34px Georgia, "Noto Serif SC", serif';
+  snctx.fillText('GLACIER LAKE · 1,680 m', 258, 74);
+  snctx.fillStyle = '#e7dfd0';
+  snctx.fillText('GLACIER LAKE · 1,680 m', 256, 72);
+
+  snctx.fillStyle = 'rgba(20, 15, 11, 0.60)';
+  snctx.font = '600 26px "PingFang SC", "Noto Sans SC", sans-serif';
+  snctx.fillText('冰川湖畔栈道 · 海拔 1680 米', 258, 126);
+  snctx.fillStyle = '#d7cdb9';
+  snctx.fillText('冰川湖畔栈道 · 海拔 1680 米', 256, 124);
+
+  // Divider rule
+  snctx.strokeStyle = 'rgba(215, 205, 185, 0.45)';
+  snctx.lineWidth = 2;
+  snctx.beginPath();
+  snctx.moveTo(64, 149);
+  snctx.lineTo(448, 149);
+  snctx.stroke();
+
+  // Trail distance indicators
+  snctx.font = '500 22px "PingFang SC", "Noto Sans SC", sans-serif';
+  snctx.fillStyle = '#cbbba0';
+  snctx.textAlign = 'left';
+  snctx.fillText('↖ 冰川溪口  120 m', 48, 196);
+  snctx.textAlign = 'right';
+  snctx.fillText('东岸眺望  95 m ↗', 464, 196);
+
+  snctx.textAlign = 'center';
+  snctx.font = '15px ui-monospace, Menlo, monospace';
+  snctx.fillStyle = 'rgba(204, 194, 174, 0.72)';
+  snctx.fillText('N 61°52′ · E 08°19′  ALPINE TRAIL #04', 256, 224);
+
+  const signTex = new THREE.CanvasTexture(signCanvas);
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  signTex.anisotropy = 4;
+
+  // 9. Warm Radial Lantern Halo Texture (128x128)
+  const haloCanvas = makeCanvas(128, 128);
+  const hctx = haloCanvas.getContext('2d');
+  const hGrad = hctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+  hGrad.addColorStop(0.0, 'rgba(255, 232, 175, 1.0)');
+  hGrad.addColorStop(0.22, 'rgba(255, 172, 76, 0.65)');
+  hGrad.addColorStop(0.55, 'rgba(235, 118, 34, 0.18)');
+  hGrad.addColorStop(1.0, 'rgba(220, 95, 20, 0.0)');
+  hctx.fillStyle = hGrad;
+  hctx.fillRect(0, 0, 128, 128);
+  const lanternHaloTex = new THREE.CanvasTexture(haloCanvas);
+  lanternHaloTex.colorSpace = THREE.SRGBColorSpace;
+
   return {
     spruceBoughTex,
     spruceImpostorTex,
@@ -191,5 +295,8 @@ export function createProceduralTextures() {
     grassTex,
     woodTex,
     mistTex,
+    boatWoodTex,
+    signTex,
+    lanternHaloTex,
   };
 }

@@ -152,7 +152,7 @@ async function boot() {
       // Render synchronously right before capture so PNG is guaranteed crisp without preserveDrawingBuffer overhead
       renderFrame();
       const link = document.createElement('a');
-      link.download = `glacier-valley-slice2-${Date.now()}.png`;
+      link.download = `glacier-valley-slice3-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     },
@@ -198,11 +198,11 @@ async function boot() {
     tour.update(dt, elapsed, appState.timeOfDay, wState, (info) => ui.showLandmark(info));
 
     // Update world systems
+    const lanternState = landmarks.update(elapsed, skyState, wState);
     terrain.update(elapsed, skyState, wState, lState);
-    water.update(elapsed, skyState, wState);
+    water.update(elapsed, skyState, wState, lanternState);
     stream.update(appState.photoMode ? 0 : dt, elapsed, skyState, wState, water);
     foliage.update(elapsed, camera.position, skyState, wState);
-    landmarks.update(skyState, wState);
     mist.update(elapsed, appState.timeOfDay, skyState, wState);
 
     // Underwater detection (triggers blue-green refraction/caustic tint + Web Audio 360Hz lowpass muffling)
