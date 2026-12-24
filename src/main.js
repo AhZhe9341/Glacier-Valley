@@ -1,0 +1,271 @@
+import * as THREE from 'three';
+import { WORLD, QUALITY_TIERS } from './config.js';
+import { createFrameGovernor } from './core/governor.js';
+import { createProceduralTextures } from './core/textures.js';
+import { createPostProcess } from './core/postProcess.js';
+import { createSkyAndLight } from './env/skyAndLight.js';
+import { createWeatherSystem } from './env/weather.js';
+import { createAudioEngine } from './env/audio.js';
+import { loadTerrainPayload, createTerrainSystem } from './world/terrain.js';
+import { createWaterSystem } from './world/water.js';
+import { createStreamSystem } from './world/stream.js';
+import { createFoliageSystem } from './world/foliage.js';
+import { createLandmarksSystem } from './world/landmarks.js';
+import { createLakeMistSystem } from './world/mist.js';
+import { createTourController } from './world/tour.js';
+import { createUIControls } from './ui/controls.js';
+
+async function boot() {
+  const canvas = document.getElementById('viewport');
+  const loadingScreen = document.getElementById('loading-screen');
+  const loadingSub = document.getElementById('loader-sub');
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+  });
+  // Single-pass ACES Filmic is executed inside PostProcessPass on linear HDR buffer
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.15, 760);
+
+  const governor = createFrameGovernor({ initialTier: 'medium', minScale: QUALITY_TIERS.medium.minGovScale, maxScale: 1.0, targetMs: 16.67 });
+  const postProcess = createPostProcess(renderer);
+  const textures = createProceduralTextures();
+  const audio = createAudioEngine();
+
+  // Asynchronous terrain + forest + boulder + Contact AO generation (Worker with Main-thread fallback)
+  loadingSub.textContent = '正在后台生成冰川地貌、山涧溪流与生态分布…';
+  const { payload, source: workerSource } = await loadTerrainPayload();
+
+  loadingSub.textContent = '正在装配物理光照、湖面倒影与写实针叶林…';
+  const sky = createSkyAndLight(scene);
+  const weather = createWeatherSystem(scene);
+  const terrain = createTerrainSystem(scene, payload);
+  const water = createWaterSystem(scene, renderer, terrain.terrainDataTexture);
+  const stream = createStreamSystem(scene, terrain.getHeight);
+  const foliage = createFoliageSystem(scene, payload, textures);
+  const landmarks = createLandmarksSystem(scene, payload, textures, terrain.getHeight);
+  const mist = createLakeMistSystem(scene, textures);
+
+  const tour = createTourController(camera, canvas, {
+    getHeight: terrain.getHeight,
+    getSlope: terrain.getSlope,
+    getWalkableDeckHeight: landmarks.getWalkableDeckHeight,
+    audio,
+    water,
+  });
+
+  const appState = {
+    timeOfDay: 7.4, // Golden alpine morning with low lake mist & dramatic ridge shadows
+    autoCycle: false,
+    windSpeed: 0.42,
+    weatherId: 'clear',
+    audioEnabled: true,
+    volume: 0.65,
+    autoTour: false,
+    cameraMode: 'walk',
+    photoMode: false,
+    exposure: 1.0,
+    qualityTier: 'medium',
+    autoQuality: true,
+  };
+
+  function applyQuality(tierId) {
+    const cfg = QUALITY_TIERS[tierId] || QUALITY_TIERS.medium;
+    appState.qualityTier = cfg.id;
+    terrain.setQualityTier(cfg);
+    postProcess.uniforms.uGodRaySteps.value = cfg.godRaySteps;
+    applySize(governor.getScale());
+  }
+
+  function applySize(scale = governor.getScale()) {
+    const cfg = QUALITY_TIERS[appState.qualityTier] || QUALITY_TIERS.medium;
+    const basePR = Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio);
+    const pr = Math.max(0.65, basePR * scale);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    postProcess.setSize(w * pr, h * pr);
+    water.setSize(w * pr, h * pr, cfg.reflectionScale);
+  }
+  applyQuality('medium');
+  window.addEventListener('resize', () => applySize(governor.getScale()));
+
+  // Reusable projection vector for Screen-Space God Rays
+  const sunWorldPos = new THREE.Vector3();
+  const sunProj = new THREE.Vector3();
+  const camFwd = new THREE.Vector3();
+  const reflectionHideList = [foliage.grassMesh, foliage.dustMesh, mist.mistMesh];
+
+  function renderFrame() {
+    // 1. Half-res planar reflection (when above water surface)
+    water.renderReflection(camera, reflectionHideList);
+    // 2. Render full scene into linear HDR target
+    renderer.setRenderTarget(postProcess.renderTarget);
+    renderer.clear();
+    renderer.render(scene, camera);
+    // 3. HDR Post-processing (God Rays, Bloom, Underwater Filter, ACES Filmic, Film Grain)
+    postProcess.render();
+  }
+
+  const ui = createUIControls(appState, {
+    onWeatherChange: (id) => weather.setWeather(id),
+    onQualityChange: ({ auto, tier }) => {
+      if (auto) {
+        governor.setAutoTier(true);
+      } else {
+        const cfg = QUALITY_TIERS[tier] || QUALITY_TIERS.medium;
+        governor.setTier(cfg.id, { auto: false, nextMinScale: cfg.minGovScale });
+        applyQuality(cfg.id);
+      }
+    },
+    onTeleport: (id) => tour.teleportTo(id),
+    onAudioToggle: (en) => {
+      audio.unlock();
+      audio.setEnabled(en);
+    },
+    onVolumeChange: (v) => audio.setVolume(v),
+    onAutoTourToggle: (val) => tour.setAutoTour(val),
+    onModeChange: (mode) => tour.setMode(mode),
+    onPhotoModeToggle: (active) => tour.setPhotoMode(active),
+    onFovChange: (fov) => {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    },
+    onExposureChange: (exp) => {
+      appState.exposure = exp;
+    },
+    onExportPng: () => {
+      // Render synchronously right before capture so PNG is guaranteed crisp without preserveDrawingBuffer overhead
+      renderFrame();
+      const link = document.createElement('a');
+      link.download = `glacier-valley-v5-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    },
+  });
+
+  // Dismiss loading curtain smoothly
+  requestAnimationFrame(() => loadingScreen.classList.add('hidden'));
+
+  let prevTime = performance.now();
+  let elapsed = 0;
+  let telemetryTimer = 0;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const frameMs = now - prevTime;
+    prevTime = now;
+    const dt = Math.min(0.05, Math.max(0.001, frameMs / 1000));
+
+    if (!appState.photoMode) {
+      elapsed += dt;
+      if (appState.autoCycle) {
+        appState.timeOfDay = (appState.timeOfDay + dt * 0.24) % 24.0;
+      }
+    }
+
+    // Update sky, weather, lightning & physically delayed thunder
+    const skyState = sky.update(appState.timeOfDay, elapsed, camera.position, weather.current, weather.lightning);
+    const { weather: wState, lightning: lState } = weather.update(
+      appState.photoMode ? 0 : dt,
+      elapsed,
+      appState.windSpeed,
+      camera.position,
+      skyState,
+      {
+        onRainRipple: (rx, rz, str) => water.addRipple(rx, rz, str, elapsed),
+        onThunder: (dist, intensity) => audio.playThunder(dist, intensity),
+      }
+    );
+
+    // Update first-person hiking / free-fly / auto-tour
+    tour.update(dt, elapsed, appState.timeOfDay, wState, (info) => ui.showLandmark(info));
+
+    // Update world systems
+    terrain.update(elapsed, skyState, wState, lState);
+    water.update(elapsed, skyState, wState);
+    stream.update(appState.photoMode ? 0 : dt, elapsed, skyState, wState, water);
+    foliage.update(elapsed, camera.position, skyState, wState);
+    landmarks.update(skyState, wState);
+    mist.update(elapsed, appState.timeOfDay, skyState, wState);
+
+    // Underwater detection (triggers blue-green refraction/caustic tint + Web Audio 360Hz lowpass muffling)
+    const underwaterDepth = Math.max(0, WORLD.WATER_LEVEL - camera.position.y);
+    const underwaterFactor = THREE.MathUtils.smoothstep(underwaterDepth, 0.0, 0.25);
+
+    // Update Web Audio spatial soundscape
+    const camH = terrain.getHeight(camera.position.x, camera.position.z);
+    const shoreDist = Math.abs(camH - WORLD.WATER_LEVEL) * 3.8;
+    const streamDist = stream.distanceTo(camera.position.x, camera.position.z);
+    audio.update(elapsed, {
+      windSpeed: wState.effectiveWind,
+      altitude: Math.max(0, camera.position.y),
+      shoreDist,
+      streamDist,
+      rainIntensity: wState.rainIntensity,
+      underwater: underwaterFactor,
+    });
+
+    // Project Sun position to screen space for God Rays
+    sunWorldPos.copy(camera.position).addScaledVector(skyState.sunDir, 400);
+    sunProj.copy(sunWorldPos).project(camera);
+    camera.getWorldDirection(camFwd);
+    const sunDotCam = camFwd.dot(skyState.sunDir);
+    const sunVis =
+      THREE.MathUtils.smoothstep(sunDotCam, 0.12, 0.55) *
+      THREE.MathUtils.smoothstep(skyState.sunElev, -0.04, 0.14) *
+      (1.0 - wState.cloudDarkness * 0.78);
+
+    postProcess.uniforms.uSunScreen.value.set(sunProj.x * 0.5 + 0.5, sunProj.y * 0.5 + 0.5);
+    postProcess.uniforms.uSunVisible.value = sunVis;
+    postProcess.uniforms.uSunColor.value.copy(skyState.sunColor);
+    postProcess.uniforms.uGodRayStrength.value = 0.22 + skyState.twilight * 0.34;
+    postProcess.uniforms.uExposure.value = appState.exposure;
+    postProcess.uniforms.uTime.value = elapsed;
+    postProcess.uniforms.uUnderwater.value = underwaterFactor;
+    postProcess.uniforms.uUnderwaterDepth.value = underwaterDepth;
+    postProcess.uniforms.uLightningFlash.value = lState.flash;
+
+    renderFrame();
+
+    // Dynamic Frame-time Governor
+    governor.sample(frameMs, {
+      onScaleChange: (newScale) => applySize(newScale),
+      onTierChange: (newTier) => applyQuality(newTier),
+    });
+
+    telemetryTimer += dt;
+    if (telemetryTimer >= 0.25) {
+      telemetryTimer = 0;
+      ui.updateTelemetry({
+        fps: governor.getFps(),
+        scale: governor.getScale(),
+        tier: governor.getTier(),
+        autoQuality: governor.isAutoTier(),
+        workerSource,
+        thunderText: lState.lastThunderText,
+        timeOfDay: appState.timeOfDay,
+        autoTour: tour.state.autoTour,
+        fov: camera.fov,
+      });
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+
+boot().catch((err) => {
+  console.error('Failed to boot Glacier Valley V5:', err);
+  const sub = document.getElementById('loader-sub');
+  if (sub) sub.textContent = `初始化失败: ${err.message}`;
+});

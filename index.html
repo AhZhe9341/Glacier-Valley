@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 1)</title>
+  <link rel="stylesheet" href="./src/ui/styles.css" />
+</head>
+<body>
+  <canvas id="viewport" aria-label="冰川山谷 3D 实时风景画布"></canvas>
+
+  <div id="loading-screen" role="status" aria-live="polite">
+    <div class="loader-title">GLACIER VALLEY</div>
+    <div id="loader-sub" class="loader-sub">正在初始化 WebGL 2 写实渲染管线…</div>
+    <div class="loader-bar"></div>
+  </div>
+
+  <aside id="panel-wrap" class="hud-layer" aria-label="环境与画质控制面板">
+    <div id="panel-header" class="panel-header">
+      <span class="panel-title">冰川山谷 · Slice 1</span>
+      <span class="panel-chevron">▼</span>
+    </div>
+    <div class="panel-body">
+      <div class="ctrl-group">
+        <div class="ctrl-row">
+          <span>时辰光照</span>
+          <span id="time-val" class="ctrl-val">07:24</span>
+        </div>
+        <input id="time-slider" type="range" min="0" max="24" step="0.05" value="7.4" aria-label="时辰光照" />
+        <button id="btn-cycle" class="ui-btn" type="button">昼夜循环: 关</button>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-row"><span>天气系统</span></div>
+        <div id="weather-btns" class="btn-grid"></div>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-row">
+          <span>山谷风速</span>
+          <span id="wind-val" class="ctrl-val">42%</span>
+        </div>
+        <input id="wind-slider" type="range" min="0.05" max="1.0" step="0.01" value="0.42" aria-label="山谷风速" />
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-row">
+          <span>画质档位 (核显自适应)</span>
+          <span id="quality-mode-val" class="ctrl-val">自动(中)</span>
+        </div>
+        <div id="quality-btns" class="btn-grid-quality"></div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-row"><span>漫游与摄影</span></div>
+        <div class="btn-grid-2">
+          <button id="btn-tour" class="ui-btn" type="button">自动巡游: 关</button>
+          <button id="btn-mode" class="ui-btn" type="button">视角: 第一人称</button>
+        </div>
+        <button id="btn-photo" class="ui-btn" type="button">摄影取景模式 (P)</button>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-row"><span>快速传送</span></div>
+        <div id="viewpoint-btns" class="btn-grid-4"></div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-row">
+          <span>程序化环境音</span>
+          <button id="btn-audio" class="ui-btn active" type="button" style="padding:2px 8px;">环境音: 开</button>
+        </div>
+        <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.65" aria-label="环境音量" />
+      </div>
+
+      <div class="divider"></div>
+
+      <div id="thunder-badge" class="thunder-badge"></div>
+      <div class="telemetry-bar">
+        <span id="tel-fps">60 FPS</span>
+        <span id="tel-scale">中 · 1.00x</span>
+        <span id="tel-worker">Worker</span>
+      </div>
+    </div>
+  </aside>
+
+  <div id="landmark-card" class="hud-layer" role="status" aria-live="polite">
+    <div id="landmark-title"></div>
+    <div id="landmark-text"></div>
+  </div>
+
+  <div id="hints-bar" class="hud-layer">
+    <kbd>WASD</kbd> 漫步 · <kbd>Shift</kbd> 加速 · <kbd>Space</kbd> 跳跃 · 拖拽环顾 · 点击湖面激起涟漪 · <kbd>V</kbd> 航拍/潜入水下 · <kbd>P</kbd> 摄影 · <kbd>H</kbd> 隐藏界面
+  </div>
+
+  <div id="photo-grid"></div>
+  <div id="photo-bar">
+    <div class="photo-ctrl">
+      <span>焦距 FOV</span>
+      <input id="fov-slider" type="range" min="22" max="85" step="1" value="56" aria-label="焦距 FOV" />
+      <span id="fov-val" class="ctrl-val">56°</span>
+    </div>
+    <div class="photo-ctrl">
+      <span>曝光 EV</span>
+      <input id="ev-slider" type="range" min="-1.5" max="1.5" step="0.1" value="0" aria-label="曝光 EV" />
+      <span id="ev-val" class="ctrl-val">+0.0</span>
+    </div>
+    <button id="btn-grid" class="ui-btn active" type="button" style="padding:5px 10px;">三分线</button>
+    <button id="btn-export" class="ui-btn active" type="button" style="padding:5px 10px;">导出 PNG</button>
+    <button id="btn-exit-photo" class="ui-btn" type="button" style="padding:5px 10px;">退出 (Esc)</button>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

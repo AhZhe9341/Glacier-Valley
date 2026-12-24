@@ -1,0 +1,262 @@
+import { WEATHER_PRESETS, VIEWPOINTS, QUALITY_TIERS } from '../config.js';
+
+export function formatHour(h) {
+  const hh = Math.floor(((h % 24) + 24) % 24);
+  const mm = Math.floor((h - Math.floor(h)) * 60);
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function createUIControls(appState, handlers) {
+  const panelWrap = document.getElementById('panel-wrap');
+  const panelHeader = document.getElementById('panel-header');
+  const timeSlider = document.getElementById('time-slider');
+  const timeVal = document.getElementById('time-val');
+  const cycleBtn = document.getElementById('btn-cycle');
+  const windSlider = document.getElementById('wind-slider');
+  const windVal = document.getElementById('wind-val');
+  const weatherWrap = document.getElementById('weather-btns');
+  const qualityWrap = document.getElementById('quality-btns');
+  const qualityModeVal = document.getElementById('quality-mode-val');
+  const viewpointWrap = document.getElementById('viewpoint-btns');
+  const audioBtn = document.getElementById('btn-audio');
+  const volumeSlider = document.getElementById('volume-slider');
+  const tourBtn = document.getElementById('btn-tour');
+  const modeBtn = document.getElementById('btn-mode');
+  const photoBtn = document.getElementById('btn-photo');
+  const telemetryFps = document.getElementById('tel-fps');
+  const telemetryScale = document.getElementById('tel-scale');
+  const telemetryWorker = document.getElementById('tel-worker');
+  const thunderBadge = document.getElementById('thunder-badge');
+
+  const landmarkCard = document.getElementById('landmark-card');
+  const landmarkTitle = document.getElementById('landmark-title');
+  const landmarkText = document.getElementById('landmark-text');
+
+  // Photo Mode elements
+  const photoBar = document.getElementById('photo-bar');
+  const photoGrid = document.getElementById('photo-grid');
+  const fovSlider = document.getElementById('fov-slider');
+  const fovVal = document.getElementById('fov-val');
+  const evSlider = document.getElementById('ev-slider');
+  const evVal = document.getElementById('ev-val');
+  const gridToggleBtn = document.getElementById('btn-grid');
+  const exportBtn = document.getElementById('btn-export');
+  const exitPhotoBtn = document.getElementById('btn-exit-photo');
+
+  // Collapse toggle
+  panelHeader.addEventListener('click', () => {
+    panelWrap.classList.toggle('collapsed');
+  });
+
+  // Time slider & auto-cycle
+  timeSlider.value = String(appState.timeOfDay);
+  timeVal.textContent = formatHour(appState.timeOfDay);
+  timeSlider.addEventListener('input', () => {
+    appState.timeOfDay = parseFloat(timeSlider.value);
+    timeVal.textContent = formatHour(appState.timeOfDay);
+  });
+
+  cycleBtn.addEventListener('click', () => {
+    appState.autoCycle = !appState.autoCycle;
+    cycleBtn.classList.toggle('active', appState.autoCycle);
+    cycleBtn.textContent = appState.autoCycle ? '昼夜循环: 开' : '昼夜循环: 关';
+  });
+
+  // Wind speed
+  windSlider.value = String(appState.windSpeed);
+  windVal.textContent = `${Math.round(appState.windSpeed * 100)}%`;
+  windSlider.addEventListener('input', () => {
+    appState.windSpeed = parseFloat(windSlider.value);
+    windVal.textContent = `${Math.round(appState.windSpeed * 100)}%`;
+  });
+
+  // Weather buttons (5 presets: Clear / Mist / Rain / Storm / Snow)
+  const weatherButtons = new Map();
+  for (const preset of Object.values(WEATHER_PRESETS)) {
+    const btn = document.createElement('button');
+    btn.className = 'ui-btn' + (preset.id === appState.weatherId ? ' active' : '');
+    btn.textContent = preset.label;
+    btn.addEventListener('click', () => {
+      appState.weatherId = preset.id;
+      for (const [id, b] of weatherButtons) b.classList.toggle('active', id === preset.id);
+      handlers.onWeatherChange(preset.id);
+    });
+    weatherWrap.appendChild(btn);
+    weatherButtons.set(preset.id, btn);
+  }
+
+
+  // 3-Tier Adaptive Quality buttons (Auto / Low / Medium / High — stateless)
+  const qualityButtons = new Map();
+  const qItems = [
+    { id: 'auto', label: '自动' },
+    { id: 'low', label: QUALITY_TIERS.low.label },
+    { id: 'medium', label: QUALITY_TIERS.medium.label },
+    { id: 'high', label: QUALITY_TIERS.high.label },
+  ];
+  function syncQualityButtons() {
+    const activeId = appState.autoQuality ? 'auto' : appState.qualityTier;
+    for (const [id, b] of qualityButtons) b.classList.toggle('active', id === activeId);
+    qualityModeVal.textContent = appState.autoQuality
+      ? `自动(${QUALITY_TIERS[appState.qualityTier].label})`
+      : `手动(${QUALITY_TIERS[appState.qualityTier].label})`;
+  }
+  for (const item of qItems) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ui-btn';
+    btn.textContent = item.label;
+    btn.addEventListener('click', () => {
+      if (item.id === 'auto') {
+        appState.autoQuality = true;
+        handlers.onQualityChange({ auto: true, tier: appState.qualityTier });
+      } else {
+        appState.autoQuality = false;
+        appState.qualityTier = item.id;
+        handlers.onQualityChange({ auto: false, tier: item.id });
+      }
+      syncQualityButtons();
+    });
+    qualityWrap.appendChild(btn);
+    qualityButtons.set(item.id, btn);
+  }
+  syncQualityButtons();
+
+  // Viewpoints
+  for (const vp of VIEWPOINTS) {
+    const btn = document.createElement('button');
+    btn.className = 'ui-btn';
+    btn.textContent = vp.label;
+    btn.addEventListener('click', () => {
+      handlers.onTeleport(vp.id);
+      syncTourAndMode();
+    });
+    viewpointWrap.appendChild(btn);
+  }
+
+  // Audio controls
+  audioBtn.addEventListener('click', () => {
+    appState.audioEnabled = !appState.audioEnabled;
+    audioBtn.classList.toggle('active', appState.audioEnabled);
+    audioBtn.textContent = appState.audioEnabled ? '环境音: 开' : '环境音: 静音';
+    handlers.onAudioToggle(appState.audioEnabled);
+  });
+  volumeSlider.value = String(appState.volume);
+  volumeSlider.addEventListener('input', () => {
+    appState.volume = parseFloat(volumeSlider.value);
+    handlers.onVolumeChange(appState.volume);
+  });
+
+  // Auto-Tour & Camera Mode
+  function syncTourAndMode() {
+    tourBtn.classList.toggle('active', appState.autoTour);
+    tourBtn.textContent = appState.autoTour ? '自动巡游: 开' : '自动巡游: 关';
+    modeBtn.classList.toggle('active', appState.cameraMode === 'fly');
+    modeBtn.textContent = appState.cameraMode === 'fly' ? '视角: 自由航拍' : '视角: 第一人称';
+  }
+
+  tourBtn.addEventListener('click', () => {
+    appState.autoTour = !appState.autoTour;
+    if (appState.autoTour) appState.cameraMode = 'walk';
+    handlers.onAutoTourToggle(appState.autoTour);
+    syncTourAndMode();
+  });
+
+  modeBtn.addEventListener('click', () => {
+    appState.autoTour = false;
+    appState.cameraMode = appState.cameraMode === 'walk' ? 'fly' : 'walk';
+    handlers.onModeChange(appState.cameraMode);
+    syncTourAndMode();
+  });
+
+  // Photo Mode (P key or button)
+  let showGrid = true;
+  function setPhotoModeUI(active) {
+    appState.photoMode = active;
+    photoBar.classList.toggle('active', active);
+    photoGrid.classList.toggle('active', active && showGrid);
+    panelWrap.style.display = active ? 'none' : '';
+    handlers.onPhotoModeToggle(active);
+  }
+
+  photoBtn.addEventListener('click', () => setPhotoModeUI(!appState.photoMode));
+  exitPhotoBtn.addEventListener('click', () => setPhotoModeUI(false));
+  gridToggleBtn.addEventListener('click', () => {
+    showGrid = !showGrid;
+    gridToggleBtn.classList.toggle('active', showGrid);
+    photoGrid.classList.toggle('active', appState.photoMode && showGrid);
+  });
+  fovSlider.addEventListener('input', () => {
+    const fov = parseFloat(fovSlider.value);
+    fovVal.textContent = `${Math.round(fov)}°`;
+    handlers.onFovChange(fov);
+  });
+  evSlider.addEventListener('input', () => {
+    const ev = parseFloat(evSlider.value);
+    evVal.textContent = `${ev >= 0 ? '+' : ''}${ev.toFixed(1)}`;
+    handlers.onExposureChange(Math.pow(2, ev));
+  });
+  exportBtn.addEventListener('click', () => handlers.onExportPng());
+
+  // Global keyboard shortcuts (H = Hide UI, V = Fly/Walk, P = Photo Mode, M = Mute)
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'KeyH') {
+      document.body.classList.toggle('ui-hidden');
+    } else if (e.code === 'KeyV' && !appState.photoMode) {
+      appState.autoTour = false;
+      appState.cameraMode = appState.cameraMode === 'walk' ? 'fly' : 'walk';
+      handlers.onModeChange(appState.cameraMode);
+      syncTourAndMode();
+    } else if (e.code === 'KeyP') {
+      setPhotoModeUI(!appState.photoMode);
+    } else if (e.code === 'Escape' && appState.photoMode) {
+      setPhotoModeUI(false);
+    } else if (e.code === 'KeyM') {
+      appState.audioEnabled = !appState.audioEnabled;
+      audioBtn.classList.toggle('active', appState.audioEnabled);
+      audioBtn.textContent = appState.audioEnabled ? '环境音: 开' : '环境音: 静音';
+      handlers.onAudioToggle(appState.audioEnabled);
+    }
+  });
+
+  function showLandmark(info) {
+    if (!info) {
+      landmarkCard.classList.remove('visible');
+      return;
+    }
+    landmarkTitle.textContent = info.title;
+    landmarkText.textContent = info.text;
+    landmarkCard.classList.add('visible');
+  }
+
+  function updateTelemetry({ fps, scale, tier, autoQuality, workerSource, thunderText, timeOfDay, autoTour, fov }) {
+    telemetryFps.textContent = `${fps} FPS`;
+    telemetryScale.textContent = `${QUALITY_TIERS[tier].label} · ${scale.toFixed(2)}x`;
+    if (appState.qualityTier !== tier || appState.autoQuality !== autoQuality) {
+      appState.qualityTier = tier;
+      appState.autoQuality = autoQuality;
+      syncQualityButtons();
+    }
+    telemetryWorker.textContent = workerSource;
+    thunderBadge.textContent = thunderText || '';
+    if (appState.autoCycle) {
+      timeSlider.value = String(timeOfDay);
+      timeVal.textContent = formatHour(timeOfDay);
+    }
+    if (appState.autoTour !== autoTour) {
+      appState.autoTour = autoTour;
+      syncTourAndMode();
+    }
+    if (appState.photoMode && fov) {
+      fovSlider.value = String(Math.round(fov));
+      fovVal.textContent = `${Math.round(fov)}°`;
+    }
+  }
+
+  syncTourAndMode();
+  return {
+    showLandmark,
+    updateTelemetry,
+  };
+}
