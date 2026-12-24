@@ -204,10 +204,40 @@ export function createStreamSystem(scene, getHeight) {
     return streamDistance(x, z).dist;
   }
 
+  // Zero-allocation closest 3D point along the stream spline for HRTF PannerNode positioning
+  function getClosestPoint(x, z, outVec) {
+    let minD2 = 1e9;
+    let bestX = inletPoint.x;
+    let bestZ = inletPoint.z;
+    const count = STREAM_POINTS.length;
+    for (let i = 0; i < count - 1; i++) {
+      const ax = STREAM_POINTS[i][0];
+      const az = STREAM_POINTS[i][1];
+      const bx = STREAM_POINTS[i + 1][0];
+      const bz = STREAM_POINTS[i + 1][1];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const l2 = dx * dx + dz * dz;
+      const u = Math.max(0.0, Math.min(1.0, ((x - ax) * dx + (z - az) * dz) / (l2 + 1e-6)));
+      const px = ax + u * dx;
+      const pz = az + u * dz;
+      const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+      if (d2 < minD2) {
+        minD2 = d2;
+        bestX = px;
+        bestZ = pz;
+      }
+    }
+    const y = Math.max(WORLD.WATER_LEVEL + 0.15, getHeight(bestX, bestZ) + 0.35);
+    outVec.set(bestX, y, bestZ);
+    return Math.sqrt(minD2);
+  }
+
   return {
     streamMesh,
     inletPoint,
     distanceTo,
+    getClosestPoint,
     update,
   };
 }

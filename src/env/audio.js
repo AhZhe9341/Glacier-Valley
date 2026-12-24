@@ -6,8 +6,10 @@ export function createAudioEngine() {
   let windFilter = null;
   let waveGain = null;
   let waveFilter = null;
+  let wavePanner = null;
   let streamGain = null;
   let streamFilter = null;
+  let streamPanner = null;
   let rainGain = null;
   let rainFilter = null;
   let noiseBuf = null;
@@ -39,7 +41,60 @@ export function createAudioEngine() {
     return { white, pink };
   }
 
-  function createLoop(buffer, filterType, freq, q) {
+  function createHrtfPanner({ refDistance = 8, maxDistance = 120, rolloffFactor = 1.25 } = {}) {
+    const panner = ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = refDistance;
+    panner.maxDistance = maxDistance;
+    panner.rolloffFactor = rolloffFactor;
+    panner.coneInnerAngle = 360;
+    panner.coneOuterAngle = 360;
+    panner.coneOuterGain = 1;
+    return panner;
+  }
+
+  function setPannerPos(panner, x, y, z, now, smooth = true) {
+    if (!panner) return;
+    if (panner.positionX) {
+      if (smooth) {
+        panner.positionX.setTargetAtTime(x, now, 0.04);
+        panner.positionY.setTargetAtTime(y, now, 0.04);
+        panner.positionZ.setTargetAtTime(z, now, 0.04);
+      } else {
+        panner.positionX.setValueAtTime(x, now);
+        panner.positionY.setValueAtTime(y, now);
+        panner.positionZ.setValueAtTime(z, now);
+      }
+    } else if (typeof panner.setPosition === 'function') {
+      panner.setPosition(x, y, z);
+    }
+  }
+
+  function syncListener(pos, fwd, up, now) {
+    if (!ctx || !ctx.listener || !pos || !fwd || !up) return;
+    const listener = ctx.listener;
+    if (listener.positionX && listener.forwardX && listener.upX) {
+      listener.positionX.setTargetAtTime(pos.x, now, 0.03);
+      listener.positionY.setTargetAtTime(pos.y, now, 0.03);
+      listener.positionZ.setTargetAtTime(pos.z, now, 0.03);
+      listener.forwardX.setTargetAtTime(fwd.x, now, 0.03);
+      listener.forwardY.setTargetAtTime(fwd.y, now, 0.03);
+      listener.forwardZ.setTargetAtTime(fwd.z, now, 0.03);
+      listener.upX.setTargetAtTime(up.x, now, 0.03);
+      listener.upY.setTargetAtTime(up.y, now, 0.03);
+      listener.upZ.setTargetAtTime(up.z, now, 0.03);
+    } else {
+      if (typeof listener.setPosition === 'function') {
+        listener.setPosition(pos.x, pos.y, pos.z);
+      }
+      if (typeof listener.setOrientation === 'function') {
+        listener.setOrientation(fwd.x, fwd.y, fwd.z, up.x, up.y, up.z);
+      }
+    }
+  }
+
+  function createLoop(buffer, filterType, freq, q, destination) {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
@@ -51,7 +106,7 @@ export function createAudioEngine() {
     gain.gain.value = 0.0001;
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(underwaterFilter);
+    gain.connect(destination);
     src.start();
     return { src, filter, gain };
   }
@@ -72,43 +127,63 @@ export function createAudioEngine() {
     masterGain.gain.value = enabled ? volume : 0.0;
     masterGain.connect(ctx.destination);
 
-    // Master underwater lowpass filter (20kHz on air -> 380Hz submerged)
+    // Master underwater lowpass filter (20kHz on air -> 360Hz submerged)
     underwaterFilter = ctx.createBiquadFilter();
     underwaterFilter.type = 'lowpass';
     underwaterFilter.frequency.value = 20000;
     underwaterFilter.Q.value = 0.7;
     underwaterFilter.connect(masterGain);
 
-    // 1. Alpine Wind bed (deep pink noise + slow LFO)
-    const wind = createLoop(pinkBuf, 'bandpass', 240, 0.9);
+    // 1. Ambient Alpine Wind bed (enveloping non-directional atmospheric layer)
+    const wind = createLoop(pinkBuf, 'bandpass', 240, 0.9, underwaterFilter);
     windFilter = wind.filter;
     windGain = wind.gain;
 
-    // 2. Lakeside lapping waves
-    const wave = createLoop(pinkBuf, 'lowpass', 420, 0.6);
+    // 2. HRTF 3D Spatial Lakeside Lapping Waves
+    wavePanner = createHrtfPanner({ refDistance: 7.5, maxDistance: 85, rolloffFactor: 1.35 });
+    wavePanner.connect(underwaterFilter);
+    const wave = createLoop(pinkBuf, 'lowpass', 420, 0.6, wavePanner);
     waveFilter = wave.filter;
     waveGain = wave.gain;
 
-    // 3. Glacial mountain stream babble (brighter bandpass)
-    const stream = createLoop(noiseBuf, 'bandpass', 1150, 0.75);
+    // 3. HRTF 3D Spatial Glacial Mountain Stream
+    streamPanner = createHrtfPanner({ refDistance: 5.5, maxDistance: 95, rolloffFactor: 1.4 });
+    streamPanner.connect(underwaterFilter);
+    const stream = createLoop(noiseBuf, 'bandpass', 1150, 0.75, streamPanner);
     streamFilter = stream.filter;
     streamGain = stream.gain;
 
-    // 4. Rain / storm hiss
-    const rain = createLoop(noiseBuf, 'bandpass', 2400, 0.45);
+    // 4. Ambient Rain / Storm hiss
+    const rain = createLoop(noiseBuf, 'bandpass', 2400, 0.45, underwaterFilter);
     rainFilter = rain.filter;
     rainGain = rain.gain;
 
     initialized = true;
   }
 
-  function update(elapsed, { windSpeed, altitude, shoreDist, streamDist, rainIntensity, underwater }) {
+  function update(elapsed, params) {
     if (!initialized || !ctx) return;
+    const {
+      windSpeed,
+      altitude,
+      shoreDist,
+      streamDist,
+      rainIntensity,
+      underwater,
+      listenerPos,
+      listenerForward,
+      listenerUp,
+      streamPos,
+      lakePos,
+    } = params;
+
     const now = ctx.currentTime;
+    syncListener(listenerPos, listenerForward, listenerUp, now);
+
     const targetMaster = enabled ? volume : 0.0;
     masterGain.gain.setTargetAtTime(targetMaster, now, 0.08);
 
-    // Underwater acoustic muffling
+    // Underwater acoustic muffling across entire 3D soundscape
     const targetCutoff = underwater > 0.05 ? 360 : 20000;
     underwaterFilter.frequency.setTargetAtTime(targetCutoff, now, 0.09);
 
@@ -119,62 +194,162 @@ export function createAudioEngine() {
     windGain.gain.setTargetAtTime(wLevel, now, 0.15);
     windFilter.frequency.setTargetAtTime(180 + windSpeed * 320 + altBoost * 150 + gust * 60, now, 0.2);
 
-    // Lake waves: louder near shoreline
-    const shoreFactor = Math.max(0, 1.0 - shoreDist / 38.0);
+    // HRTF Lakeside waves positioned toward nearest open water surface
+    if (lakePos) {
+      setPannerPos(wavePanner, lakePos.x, lakePos.y, lakePos.z, now, true);
+    }
+    const shoreFade = Math.max(0, 1.0 - shoreDist / 48.0);
     const wavePulse = 0.65 + 0.35 * Math.sin(elapsed * 1.15);
-    waveGain.gain.setTargetAtTime(shoreFactor * shoreFactor * (0.05 + windSpeed * 0.09) * wavePulse, now, 0.15);
+    waveGain.gain.setTargetAtTime(shoreFade * (0.09 + windSpeed * 0.14) * wavePulse, now, 0.15);
     waveFilter.frequency.setTargetAtTime(340 + windSpeed * 260 + wavePulse * 140, now, 0.15);
 
-    // Mountain stream: spatial distance attenuation
-    const streamFactor = Math.max(0, 1.0 - streamDist / 42.0);
+    // HRTF Mountain stream positioned dynamically at closest spline point
+    if (streamPos) {
+      setPannerPos(streamPanner, streamPos.x, streamPos.y, streamPos.z, now, true);
+    }
+    const streamFade = Math.max(0, 1.0 - streamDist / 68.0);
     const streamBabble = 0.88 + 0.12 * Math.sin(elapsed * 3.7);
-    streamGain.gain.setTargetAtTime(streamFactor * streamFactor * 0.18 * streamBabble, now, 0.12);
-    streamFilter.frequency.setTargetAtTime(980 + streamFactor * 680 + Math.sin(elapsed * 2.1) * 140, now, 0.12);
+    streamGain.gain.setTargetAtTime(streamFade * 0.34 * streamBabble, now, 0.12);
+    streamFilter.frequency.setTargetAtTime(980 + streamFade * 680 + Math.sin(elapsed * 2.1) * 140, now, 0.12);
 
     // Rain ambience
     rainGain.gain.setTargetAtTime(rainIntensity * 0.16, now, 0.25);
     rainFilter.frequency.setTargetAtTime(1800 + rainIntensity * 1200, now, 0.25);
   }
 
-  // Physically delayed multi-stage thunderclap synthesizer
-  function playThunder(distanceMeters, intensity = 0.9) {
+  // Physically delayed HRTF directional thunderclap synthesizer
+  function playThunder(distanceMeters, intensity = 0.9, dir = null, listenerPos = null) {
     if (!initialized || !ctx || !enabled) return;
     const now = ctx.currentTime;
     const distNorm = Math.max(0, Math.min(1, (distanceMeters - 700) / 1800));
     const dur = 3.2 + distNorm * 3.0;
-    const amp = Math.max(0.18, intensity * (0.85 - distNorm * 0.45));
+    const amp = Math.max(0.18, intensity * (0.90 - distNorm * 0.42));
 
-    // Layer 1: Initial sharp crack (attenuated by distance)
+    // Spatial HRTF panner anchored along the exact lightning azimuth & elevation
+    const thunderPanner = createHrtfPanner({ refDistance: 45, maxDistance: 400, rolloffFactor: 0.45 });
+    const ox = listenerPos ? listenerPos.x : 0;
+    const oy = listenerPos ? listenerPos.y : 2;
+    const oz = listenerPos ? listenerPos.z : 0;
+    const dx = dir ? dir.x : 0.2;
+    const dy = dir ? dir.y : 0.35;
+    const dz = dir ? dir.z : -0.9;
+    setPannerPos(thunderPanner, ox + dx * 65, oy + dy * 65, oz + dz * 65, now, false);
+    thunderPanner.connect(underwaterFilter);
+
+    // Layer 1: Directional initial sky crack
     const crackSrc = ctx.createBufferSource();
     crackSrc.buffer = noiseBuf;
     const crackFilter = ctx.createBiquadFilter();
     crackFilter.type = 'bandpass';
-    crackFilter.frequency.setValueAtTime(620 - distNorm * 340, now);
+    crackFilter.frequency.setValueAtTime(640 - distNorm * 340, now);
     crackFilter.Q.value = 0.8;
     const crackGain = ctx.createGain();
     crackGain.gain.setValueAtTime(0.0001, now);
-    crackGain.gain.exponentialRampToValueAtTime(amp * (0.55 - distNorm * 0.3), now + 0.04);
-    crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
-    crackSrc.connect(crackFilter).connect(crackGain).connect(underwaterFilter);
+    crackGain.gain.exponentialRampToValueAtTime(amp * (0.62 - distNorm * 0.3), now + 0.04);
+    crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
+    crackSrc.connect(crackFilter).connect(crackGain).connect(thunderPanner);
     crackSrc.start(now);
-    crackSrc.stop(now + 0.72);
+    crackSrc.stop(now + 0.74);
 
-    // Layer 2: Deep rolling valley echo rumble
+    // Layer 2: Directional rolling alpine echo rumble (75% HRTF directional + 25% valley bass envelop)
     const rumSrc = ctx.createBufferSource();
     rumSrc.buffer = pinkBuf;
     const rumFilter = ctx.createBiquadFilter();
     rumFilter.type = 'lowpass';
-    rumFilter.frequency.setValueAtTime(155 - distNorm * 55, now);
+    rumFilter.frequency.setValueAtTime(160 - distNorm * 55, now);
     rumFilter.frequency.exponentialRampToValueAtTime(48, now + dur);
+
     const rumGain = ctx.createGain();
     rumGain.gain.setValueAtTime(0.0001, now);
-    rumGain.gain.linearRampToValueAtTime(amp * 0.95, now + 0.18 + distNorm * 0.25);
+    rumGain.gain.linearRampToValueAtTime(amp * 0.92, now + 0.18 + distNorm * 0.25);
     rumGain.gain.linearRampToValueAtTime(amp * 0.52, now + dur * 0.45);
-    rumGain.gain.linearRampToValueAtTime(amp * 0.66, now + dur * 0.62); // mountain echo swell
+    rumGain.gain.linearRampToValueAtTime(amp * 0.66, now + dur * 0.62);
     rumGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    rumSrc.connect(rumFilter).connect(rumGain).connect(underwaterFilter);
+
+    const bedGain = ctx.createGain();
+    bedGain.gain.value = 0.28;
+
+    rumSrc.connect(rumFilter).connect(rumGain);
+    rumGain.connect(thunderPanner);
+    rumGain.connect(bedGain).connect(underwaterFilter);
+
+    rumSrc.onended = () => {
+      try {
+        thunderPanner.disconnect();
+        bedGain.disconnect();
+      } catch {
+        // already disconnected
+      }
+    };
     rumSrc.start(now);
     rumSrc.stop(now + dur + 0.1);
+  }
+
+  // HRTF 3D Soaring Alpine Eagle Cry with mountain canyon echo
+  function playEagleCry(worldPos) {
+    if (!initialized || !ctx || !enabled || !worldPos) return;
+    const now = ctx.currentTime;
+
+    const eaglePanner = createHrtfPanner({ refDistance: 26, maxDistance: 280, rolloffFactor: 1.05 });
+    setPannerPos(eaglePanner, worldPos.x, worldPos.y, worldPos.z, now, false);
+    eaglePanner.connect(underwaterFilter);
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    const basePitch = 2580 + Math.random() * 340;
+    osc.frequency.setValueAtTime(basePitch * 0.88, now);
+    osc.frequency.exponentialRampToValueAtTime(basePitch * 1.06, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(basePitch * 0.66, now + 0.82);
+
+    // Organic avian throat vibrato (FM)
+    const vib = ctx.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.value = 32 + Math.random() * 8;
+    const vibGain = ctx.createGain();
+    vibGain.gain.setValueAtTime(42, now);
+    vibGain.gain.exponentialRampToValueAtTime(14, now + 0.82);
+    vib.connect(vibGain).connect(osc.frequency);
+
+    // Narrow vocal formant bandpass
+    const formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(basePitch * 0.92, now);
+    formant.frequency.exponentialRampToValueAtTime(basePitch * 0.68, now + 0.82);
+    formant.Q.value = 3.4;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.11, now + 0.06);
+    env.gain.exponentialRampToValueAtTime(0.075, now + 0.35);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.86);
+
+    // Single gentle alpine canyon echo tail
+    const delay = ctx.createDelay(1.0);
+    delay.delayTime.value = 0.44;
+    const echoFilter = ctx.createBiquadFilter();
+    echoFilter.type = 'lowpass';
+    echoFilter.frequency.value = 1550;
+    const echoGain = ctx.createGain();
+    echoGain.gain.value = 0.32;
+
+    osc.connect(formant).connect(env);
+    env.connect(eaglePanner);
+    env.connect(delay).connect(echoFilter).connect(echoGain).connect(eaglePanner);
+
+    osc.start(now);
+    vib.start(now);
+    osc.stop(now + 0.9);
+    vib.stop(now + 0.9);
+
+    window.setTimeout(() => {
+      try {
+        eaglePanner.disconnect();
+        delay.disconnect();
+        echoGain.disconnect();
+      } catch {
+        // already cleaned up
+      }
+    }, 2200);
   }
 
   // 6-surface footsteps: wood (pier), water, snow, rock, gravel, grass
@@ -184,7 +359,6 @@ export function createAudioEngine() {
     const vol = (isLanding ? 0.24 : isRunning ? 0.16 : 0.11) * (0.85 + Math.random() * 0.3);
 
     if (surface === 'wood') {
-      // Hollow weathered timber thud + subtle creak
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       const baseF = 118 + Math.random() * 28;
@@ -239,7 +413,6 @@ export function createAudioEngine() {
       filter.Q.value = 1.3;
       dur = 0.085;
     } else {
-      // alpine grass / moss
       filter.type = 'lowpass';
       filter.frequency.value = 680 + Math.random() * 220;
       dur = 0.095;
@@ -256,6 +429,7 @@ export function createAudioEngine() {
     unlock,
     update,
     playThunder,
+    playEagleCry,
     playFootstep,
     setEnabled(val) { enabled = !!val; },
     setVolume(val) { volume = Math.max(0, Math.min(1, val)); },

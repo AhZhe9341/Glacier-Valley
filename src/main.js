@@ -100,10 +100,14 @@ async function boot() {
   applyQuality('medium');
   window.addEventListener('resize', () => applySize(governor.getScale()));
 
-  // Reusable projection vector for Screen-Space God Rays
+  // Reusable vectors for Screen-Space God Rays & HRTF 3D Audio (zero per-frame allocs)
   const sunWorldPos = new THREE.Vector3();
   const sunProj = new THREE.Vector3();
   const camFwd = new THREE.Vector3();
+  const camUp = new THREE.Vector3();
+  const streamPos = new THREE.Vector3();
+  const lakePos = new THREE.Vector3();
+  const eaglePos = new THREE.Vector3();
   const reflectionHideList = [foliage.grassMesh, foliage.dustMesh, mist.mistMesh];
 
   function renderFrame() {
@@ -148,7 +152,7 @@ async function boot() {
       // Render synchronously right before capture so PNG is guaranteed crisp without preserveDrawingBuffer overhead
       renderFrame();
       const link = document.createElement('a');
-      link.download = `glacier-valley-v5-${Date.now()}.png`;
+      link.download = `glacier-valley-slice2-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     },
@@ -160,6 +164,8 @@ async function boot() {
   let prevTime = performance.now();
   let elapsed = 0;
   let telemetryTimer = 0;
+  let eagleCryTimer = 9.0;
+  let eagleCursor = 0;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -184,7 +190,7 @@ async function boot() {
       skyState,
       {
         onRainRipple: (rx, rz, str) => water.addRipple(rx, rz, str, elapsed),
-        onThunder: (dist, intensity) => audio.playThunder(dist, intensity),
+        onThunder: (dist, intensity, dir) => audio.playThunder(dist, intensity, dir, camera.position),
       }
     );
 
@@ -203,10 +209,26 @@ async function boot() {
     const underwaterDepth = Math.max(0, WORLD.WATER_LEVEL - camera.position.y);
     const underwaterFactor = THREE.MathUtils.smoothstep(underwaterDepth, 0.0, 0.25);
 
-    // Update Web Audio spatial soundscape
+    // Sync camera forward/up vectors once per frame for both HRTF AudioListener and God Rays
+    camera.getWorldDirection(camFwd);
+    camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+
+    // Compute nearest lake water edge point (directional shore waves) & nearest stream spline point
     const camH = terrain.getHeight(camera.position.x, camera.position.z);
     const shoreDist = Math.abs(camH - WORLD.WATER_LEVEL) * 3.8;
-    const streamDist = stream.distanceTo(camera.position.x, camera.position.z);
+    const distCenter = Math.hypot(camera.position.x, camera.position.z);
+    if (distCenter > 0.01) {
+      const lakeR = Math.min(distCenter, 44.0);
+      lakePos.set(
+        (camera.position.x / distCenter) * lakeR,
+        WORLD.WATER_LEVEL,
+        (camera.position.z / distCenter) * lakeR
+      );
+    } else {
+      lakePos.set(0, WORLD.WATER_LEVEL, 0);
+    }
+    const streamDist = stream.getClosestPoint(camera.position.x, camera.position.z, streamPos);
+
     audio.update(elapsed, {
       windSpeed: wState.effectiveWind,
       altitude: Math.max(0, camera.position.y),
@@ -214,12 +236,26 @@ async function boot() {
       streamDist,
       rainIntensity: wState.rainIntensity,
       underwater: underwaterFactor,
+      listenerPos: camera.position,
+      listenerForward: camFwd,
+      listenerUp: camUp,
+      streamPos,
+      lakePos,
     });
+
+    // Periodic daytime 3D HRTF soaring alpine eagle cry from actual overhead eagle coordinates
+    if (!appState.photoMode && skyState.dayFactor > 0.35 && wState.rainIntensity < 0.35 && wState.snowIntensity < 0.5) {
+      eagleCryTimer -= dt;
+      if (eagleCryTimer <= 0) {
+        eagleCryTimer = 14.0 + Math.random() * 14.0;
+        foliage.getEaglePosition(eagleCursor++, eaglePos);
+        audio.playEagleCry(eaglePos);
+      }
+    }
 
     // Project Sun position to screen space for God Rays
     sunWorldPos.copy(camera.position).addScaledVector(skyState.sunDir, 400);
     sunProj.copy(sunWorldPos).project(camera);
-    camera.getWorldDirection(camFwd);
     const sunDotCam = camFwd.dot(skyState.sunDir);
     const sunVis =
       THREE.MathUtils.smoothstep(sunDotCam, 0.12, 0.55) *

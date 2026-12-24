@@ -138,7 +138,7 @@ export function createUIControls(appState, handlers) {
   audioBtn.addEventListener('click', () => {
     appState.audioEnabled = !appState.audioEnabled;
     audioBtn.classList.toggle('active', appState.audioEnabled);
-    audioBtn.textContent = appState.audioEnabled ? '环境音: 开' : '环境音: 静音';
+    audioBtn.textContent = appState.audioEnabled ? 'HRTF 3D: 开' : 'HRTF 3D: 静音';
     handlers.onAudioToggle(appState.audioEnabled);
   });
   volumeSlider.value = String(appState.volume);
@@ -215,7 +215,7 @@ export function createUIControls(appState, handlers) {
     } else if (e.code === 'KeyM') {
       appState.audioEnabled = !appState.audioEnabled;
       audioBtn.classList.toggle('active', appState.audioEnabled);
-      audioBtn.textContent = appState.audioEnabled ? '环境音: 开' : '环境音: 静音';
+      audioBtn.textContent = appState.audioEnabled ? 'HRTF 3D: 开' : 'HRTF 3D: 静音';
       handlers.onAudioToggle(appState.audioEnabled);
     }
   });

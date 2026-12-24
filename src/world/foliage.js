@@ -461,6 +461,12 @@ export function createFoliageSystem(scene, payload, textures) {
     }
   }
 
+  function getEaglePosition(index, outVec) {
+    const e = eagles[((index % eagles.length) + eagles.length) % eagles.length];
+    outVec.copy(e.mesh.position);
+    return outVec;
+  }
+
   return {
     trunkMesh,
     boughMesh,
@@ -468,6 +474,8 @@ export function createFoliageSystem(scene, payload, textures) {
     grassMesh,
     dustMesh,
     treeCount: nearCount + farCount,
+    eagleCount: eagles.length,
+    getEaglePosition,
     update,
   };
 }

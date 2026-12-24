@@ -199,6 +199,7 @@ export function createWeatherSystem(scene) {
       triggerAt: elapsed + delaySec,
       distance: dist,
       intensity: intensity * (1.0 - (dist - 780) / 2600),
+      dir: { x: lightning.dir.x, y: lightning.dir.y, z: lightning.dir.z },
     });
     lightning.lastThunderText = `闪电 ${(dist / 1000).toFixed(1)}km · 雷声 ${delaySec.toFixed(1)}s 后到达`;
   }
@@ -272,7 +273,7 @@ export function createWeatherSystem(scene) {
       const th = lightning.pendingThunders[i];
       if (elapsed >= th.triggerAt) {
         lightning.pendingThunders.splice(i, 1);
-        if (callbacks.onThunder) callbacks.onThunder(th.distance, th.intensity);
+        if (callbacks.onThunder) callbacks.onThunder(th.distance, th.intensity, th.dir);
       }
     }
 
