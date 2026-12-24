@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 4)</title>
+  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 5)</title>
   <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
 <body>
@@ -17,7 +17,7 @@
 
   <aside id="panel-wrap" class="hud-layer" aria-label="环境与画质控制面板">
     <div id="panel-header" class="panel-header">
-      <span class="panel-title">冰川山谷 · Slice 4</span>
+      <span class="panel-title">冰川山谷 · Slice 5</span>
       <span class="panel-chevron">▼</span>
     </div>
     <div class="panel-body">
@@ -68,7 +68,10 @@
           <button id="btn-tour" class="ui-btn" type="button">自动巡游: 关</button>
           <button id="btn-mode" class="ui-btn" type="button">视角: 第一人称</button>
         </div>
-        <button id="btn-photo" class="ui-btn" type="button">摄影取景模式 (P)</button>
+        <div class="btn-grid-2">
+          <button id="btn-boat" class="ui-btn" type="button">登舟泛湖 (F)</button>
+          <button id="btn-photo" class="ui-btn" type="button">摄影取景 (P)</button>
+        </div>
       </div>
 
       <div class="ctrl-group">
@@ -97,13 +100,15 @@
     </div>
   </aside>
 
+  <div id="action-prompt" class="hud-layer" role="status" aria-live="polite"></div>
+
   <div id="landmark-card" class="hud-layer" role="status" aria-live="polite">
     <div id="landmark-title"></div>
     <div id="landmark-text"></div>
   </div>
 
   <div id="hints-bar" class="hud-layer">
-    <kbd>WASD</kbd> 漫步 · <kbd>Shift</kbd> 加速 · <kbd>Space</kbd> 跳跃 · 拖拽环顾 · 点击湖面激起涟漪 · <kbd>V</kbd> 航拍/潜入水下 · <kbd>P</kbd> 摄影 · <kbd>H</kbd> 隐藏界面
+    <kbd>WASD</kbd> 漫步 · <kbd>Shift</kbd> 加速 · <kbd>Space</kbd> 跳跃 · 拖拽环顾 · 点击湖面激起涟漪 · <kbd>F</kbd> 登舟泛湖 · <kbd>V</kbd> 航拍/潜入水下 · <kbd>P</kbd> 摄影 · <kbd>H</kbd> 隐藏界面
   </div>
 
   <div id="photo-grid"></div>

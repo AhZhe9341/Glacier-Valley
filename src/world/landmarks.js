@@ -153,37 +153,41 @@ function buildMooredRowboatGeo() {
     parts.push(bg);
   }
 
-  // Two resting wooden oars tucked diagonally inside the rowboat (shaft + ExtrudeGeometry oar blade)
-  const bladeShape = new THREE.Shape();
-  bladeShape.moveTo(0, -0.025);
-  bladeShape.quadraticCurveTo(0.32, -0.068, 0.56, -0.052);
-  bladeShape.quadraticCurveTo(0.62, 0.0, 0.56, 0.052);
-  bladeShape.quadraticCurveTo(0.32, 0.068, 0, 0.025);
-  bladeShape.closePath();
-
+  // Small brass-like oarlock sockets on both gunwales
   for (const side of [-1, 1]) {
-    const shaft = new THREE.CylinderGeometry(0.021, 0.024, 1.95, 7);
-    shaft.rotateX(Math.PI / 2);
-    applyBottomAO(shaft, -0.025, 0.025, 0.75);
-
-    const blade = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.018, bevelEnabled: false });
-    blade.rotateX(-Math.PI / 2);
-    blade.rotateY(-Math.PI / 2);
-    blade.translate(0, -0.009, 0.96);
-    applyBottomAO(blade, -0.015, 0.015, 0.78);
-
-    const oarParts = [shaft, blade];
-    const oarMerged = mergeBatch(oarParts);
-    euler.set(0.05, side * 0.14, side * 0.04, 'YXZ');
-    quat.setFromEuler(euler);
-    posV.set(side * 0.24, 0.295, 0.08 + side * 0.08);
-    mat4.compose(posV, quat, scaleV);
-    oarMerged.applyMatrix4(mat4);
-    oarMerged.computeVertexNormals();
-    parts.push(oarMerged);
+    const lock = new THREE.CylinderGeometry(0.024, 0.028, 0.09, 6);
+    applyBottomAO(lock, -0.045, 0.045, 0.65);
+    lock.translate(side * 0.58, 0.43, -0.08);
+    parts.push(lock);
   }
 
   return mergeBatch(parts);
+}
+
+// Single articulated wooden oar pivoted at gunwale oarlock (origin = oarlock socket, +X*side = outward blade)
+function buildSingleOarGeo(side) {
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0, -0.024);
+  bladeShape.quadraticCurveTo(0.32, -0.072, 0.58, -0.054);
+  bladeShape.quadraticCurveTo(0.64, 0.0, 0.58, 0.054);
+  bladeShape.quadraticCurveTo(0.32, 0.072, 0, 0.024);
+  bladeShape.closePath();
+
+  // Shaft spans inward -0.46m (grip) to outward +1.36m
+  const shaft = new THREE.CylinderGeometry(0.020, 0.024, 1.82, 7);
+  shaft.rotateZ(-Math.PI / 2);
+  shaft.translate(side * 0.45, 0, 0);
+  applyBottomAO(shaft, -0.025, 0.025, 0.76);
+
+  const blade = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.018, bevelEnabled: false });
+  blade.translate(0, 0, -0.009);
+  if (side < 0) blade.rotateY(Math.PI);
+  blade.translate(side * 1.28, 0, 0);
+  applyBottomAO(blade, -0.06, 0.06, 0.78);
+
+  const merged = mergeBatch([shaft, blade]);
+  merged.computeVertexNormals();
+  return merged;
 }
 
 // Sculpted Brass Hurricane Oil Lantern via LatheGeometry (metal body + bulging glass globe + inner flame)
@@ -547,27 +551,65 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     ropeGeos.push(new THREE.TubeGeometry(curve, 12, 0.024, 6, false));
   }
-  // Mooring line from front-right bollard to rowboat bow cleat
+  const ropeMesh = new THREE.Mesh(mergeBatch(ropeGeos), ropeMat);
+  ropeMesh.castShadow = true;
+  group.add(ropeMesh);
+
+  // Separate detachable mooring line (visible when boat is docked at pier, cast off when rowing)
   const bollardTie = new THREE.Vector3(frontRightBollardPos.x, frontRightBollardPos.y - 0.22, frontRightBollardPos.z);
   const moorMid = new THREE.Vector3(
     (bollardTie.x + bowCleatWorld.x) * 0.5 + 0.14,
     Math.min(bollardTie.y, bowCleatWorld.y) - 0.24,
     (bollardTie.z + bowCleatWorld.z) * 0.5
   );
-  ropeGeos.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(bollardTie, moorMid, bowCleatWorld), 14, 0.020, 6, false));
+  const mooringLineMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(bollardTie, moorMid, bowCleatWorld), 14, 0.020, 6, false),
+    ropeMat
+  );
+  mooringLineMesh.castShadow = true;
+  group.add(mooringLineMesh);
 
-  const ropeMesh = new THREE.Mesh(mergeBatch(ropeGeos), ropeMat);
-  ropeMesh.castShadow = true;
-  group.add(ropeMesh);
+  // 4. Boardable Wooden Alpine Rowboat + Articulated Rowing Oars
+  const boatGroup = new THREE.Group();
+  boatGroup.position.copy(boatPivotPos);
+  boatGroup.rotation.order = 'YXZ';
+  boatGroup.rotation.y = boatBaseYaw;
+  group.add(boatGroup);
 
-  // 4. Moored Wooden Alpine Rowboat (1 batched draw call, gently bobbing & rolling with lake waves)
   const boatMesh = new THREE.Mesh(buildMooredRowboatGeo(), boatMat);
-  boatMesh.position.copy(boatPivotPos);
-  boatMesh.rotation.order = 'YXZ';
-  boatMesh.rotation.y = boatBaseYaw;
   boatMesh.castShadow = true;
   boatMesh.receiveShadow = true;
-  group.add(boatMesh);
+  boatGroup.add(boatMesh);
+
+  const oarLeftMesh = new THREE.Mesh(buildSingleOarGeo(-1), boatMat);
+  oarLeftMesh.position.set(-0.58, 0.45, -0.08);
+  oarLeftMesh.rotation.order = 'YXZ';
+  oarLeftMesh.castShadow = true;
+  boatGroup.add(oarLeftMesh);
+
+  const oarRightMesh = new THREE.Mesh(buildSingleOarGeo(1), boatMat);
+  oarRightMesh.position.set(0.58, 0.45, -0.08);
+  oarRightMesh.rotation.order = 'YXZ';
+  oarRightMesh.castShadow = true;
+  boatGroup.add(oarRightMesh);
+
+  const boatControl = {
+    x: boatPivotPos.x,
+    z: boatPivotPos.z,
+    yaw: boatBaseYaw,
+    homeX: boatPivotPos.x,
+    homeZ: boatPivotPos.z,
+    homeYaw: boatBaseYaw,
+    moored: true,
+    boarded: false,
+    speed: 0,
+    steer: 0,
+    strokePhase: 0,
+    deployBlend: 0,
+    heave: 0,
+    pitch: 0,
+    roll: 0,
+  };
 
   // 5. Brass Hurricane Oil Lantern atop Front-Right Bollard (LatheGeometry + auto-lit at twilight/night)
   const { metalGeo, glassGeo, flameGeo } = buildHurricaneLanternGeos();
@@ -715,16 +757,47 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     sharedUniforms.uFogColor.value.copy(skyState.fogColor);
     sharedUniforms.uFogDensity.value = 0.0021 * weatherState.fogMult;
 
-    // Gentle wave-driven bobbing, rolling & yaw sway for the moored wooden rowboat
+    // Wave-driven buoyancy & articulated wooden oar animation
     const wind = weatherState.effectiveWind;
     const waveAmp = 0.022 + wind * 0.048;
     const heave = Math.sin(elapsed * 1.45 + 0.4) * waveAmp + Math.sin(elapsed * 2.35) * waveAmp * 0.35;
-    const roll = Math.sin(elapsed * 1.18 + 1.2) * (0.028 + wind * 0.055);
-    const pitch = Math.cos(elapsed * 1.52) * (0.016 + wind * 0.032);
-    const yawSway = Math.sin(elapsed * 0.42) * (0.032 + wind * 0.04);
+    const waveRoll = Math.sin(elapsed * 1.18 + 1.2) * (0.026 + wind * 0.048);
+    const wavePitch = Math.cos(elapsed * 1.52) * (0.015 + wind * 0.028);
+    const yawSway = boatControl.moored ? Math.sin(elapsed * 0.42) * (0.030 + wind * 0.038) : 0.0;
 
-    boatMesh.position.y = boatPivotPos.y + heave;
-    boatMesh.rotation.set(pitch, boatBaseYaw + yawSway, roll);
+    // Slight bow lift under thrust + lean into turn while actively rowing
+    const rowPitch = boatControl.boarded ? Math.min(0.055, Math.max(-0.04, boatControl.speed * 0.010)) : 0.0;
+    const rowRoll = boatControl.boarded ? -boatControl.steer * 0.045 : 0.0;
+
+    boatControl.heave = heave;
+    boatControl.pitch = wavePitch + rowPitch;
+    boatControl.roll = waveRoll + rowRoll;
+
+    boatGroup.position.set(boatControl.x, WORLD.WATER_LEVEL + 0.06 + heave, boatControl.z);
+    boatGroup.rotation.set(boatControl.pitch, boatControl.yaw + yawSway, boatControl.roll);
+    mooringLineMesh.visible = boatControl.moored;
+
+    // Smoothly deploy oars outward when boarded, tuck neatly inside hull when unmanned
+    const targetDeploy = boatControl.boarded ? 1.0 : 0.0;
+    boatControl.deployBlend += (targetDeploy - boatControl.deployBlend) * 0.12;
+    const d = boatControl.deployBlend;
+
+    // Rhythmic rowing sweep (left/right differential when turning)
+    const rowEffort = boatControl.boarded ? Math.min(1.0, Math.abs(boatControl.speed) * 0.35 + Math.abs(boatControl.steer) * 0.65) : 0.0;
+    const ph = boatControl.strokePhase;
+    const leftSweep = Math.sin(ph) * (0.44 * rowEffort) * (1.0 + boatControl.steer * 0.35);
+    const rightSweep = Math.sin(ph) * (0.44 * rowEffort) * (1.0 - boatControl.steer * 0.35);
+    const bladeDip = Math.cos(ph) * (0.20 * rowEffort) - 0.16;
+
+    // Left oar: tucked (y=-1.40, z=0.06) <-> deployed rowing (y=leftSweep, z=bladeDip)
+    oarLeftMesh.rotation.y = THREE.MathUtils.lerp(-1.40, leftSweep, d);
+    oarLeftMesh.rotation.z = THREE.MathUtils.lerp(0.06, bladeDip, d);
+    oarLeftMesh.rotation.x = THREE.MathUtils.lerp(0.04, Math.sin(ph) * 0.25 * rowEffort, d);
+
+    // Right oar: tucked (y=+1.40, z=-0.06) <-> deployed rowing (y=-rightSweep, z=-bladeDip)
+    oarRightMesh.rotation.y = THREE.MathUtils.lerp(1.40, -rightSweep, d);
+    oarRightMesh.rotation.z = THREE.MathUtils.lerp(-0.06, -bladeDip, d);
+    oarRightMesh.rotation.x = THREE.MathUtils.lerp(0.04, Math.sin(ph) * 0.25 * rowEffort, d);
 
     // Auto-ignite brass hurricane lantern at twilight, night, or heavy storm gloom
     const gloomBoost = weatherState.cloudDarkness > 0.42 ? (weatherState.cloudDarkness - 0.42) * 1.4 : 0.0;
@@ -760,9 +833,21 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     return lanternState;
   }
 
+  function resetBoatToPier() {
+    boatControl.x = boatControl.homeX;
+    boatControl.z = boatControl.homeZ;
+    boatControl.yaw = boatControl.homeYaw;
+    boatControl.moored = true;
+    boatControl.boarded = false;
+    boatControl.speed = 0;
+    boatControl.steer = 0;
+  }
+
   return {
     group,
     lanternState,
+    boatControl,
+    resetBoatToPier,
     getWalkableDeckHeight,
     update,
   };

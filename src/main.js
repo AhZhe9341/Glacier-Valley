@@ -57,6 +57,8 @@ async function boot() {
     getHeight: terrain.getHeight,
     getSlope: terrain.getSlope,
     getWalkableDeckHeight: landmarks.getWalkableDeckHeight,
+    boatControl: landmarks.boatControl,
+    resetBoatToPier: landmarks.resetBoatToPier,
     audio,
     water,
   });
@@ -172,6 +174,11 @@ async function boot() {
     onVolumeChange: (v) => audio.setVolume(v),
     onAutoTourToggle: (val) => tour.setAutoTour(val),
     onModeChange: (mode) => tour.setMode(mode),
+    onBoatToggle: (forceFromPanel) => {
+      tour.toggleBoat(forceFromPanel);
+      appState.cameraMode = tour.state.mode;
+      appState.autoTour = tour.state.autoTour;
+    },
     onPhotoModeToggle: (active) => tour.setPhotoMode(active),
     onFovChange: (fov) => {
       camera.fov = fov;
@@ -184,7 +191,7 @@ async function boot() {
       // Render synchronously right before capture so PNG is guaranteed crisp without preserveDrawingBuffer overhead
       renderFrame();
       const link = document.createElement('a');
-      link.download = `glacier-valley-slice4-${Date.now()}.png`;
+      link.download = `glacier-valley-slice5-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     },
@@ -342,6 +349,8 @@ async function boot() {
         thunderText: lState.lastThunderText,
         timeOfDay: appState.timeOfDay,
         autoTour: tour.state.autoTour,
+        cameraMode: tour.state.mode,
+        promptText: tour.state.promptText,
         fov: camera.fov,
       });
     }

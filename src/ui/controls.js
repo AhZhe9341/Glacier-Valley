@@ -25,7 +25,9 @@ export function createUIControls(appState, handlers) {
   const volumeSlider = document.getElementById('volume-slider');
   const tourBtn = document.getElementById('btn-tour');
   const modeBtn = document.getElementById('btn-mode');
+  const boatBtn = document.getElementById('btn-boat');
   const photoBtn = document.getElementById('btn-photo');
+  const actionPrompt = document.getElementById('action-prompt');
   const telemetryFps = document.getElementById('tel-fps');
   const telemetryScale = document.getElementById('tel-scale');
   const telemetryWorker = document.getElementById('tel-worker');
@@ -199,6 +201,9 @@ export function createUIControls(appState, handlers) {
     tourBtn.textContent = appState.autoTour ? '自动巡游: 开' : '自动巡游: 关';
     modeBtn.classList.toggle('active', appState.cameraMode === 'fly');
     modeBtn.textContent = appState.cameraMode === 'fly' ? '视角: 自由航拍' : '视角: 第一人称';
+    const inBoat = appState.cameraMode === 'boat';
+    boatBtn.classList.toggle('active', inBoat);
+    boatBtn.textContent = inBoat ? '离船登岸 (F)' : '登舟泛湖 (F)';
   }
 
   tourBtn.addEventListener('click', () => {
@@ -210,8 +215,13 @@ export function createUIControls(appState, handlers) {
 
   modeBtn.addEventListener('click', () => {
     appState.autoTour = false;
-    appState.cameraMode = appState.cameraMode === 'walk' ? 'fly' : 'walk';
+    appState.cameraMode = appState.cameraMode === 'fly' ? 'walk' : 'fly';
     handlers.onModeChange(appState.cameraMode);
+    syncTourAndMode();
+  });
+
+  boatBtn.addEventListener('click', () => {
+    handlers.onBoatToggle(true);
     syncTourAndMode();
   });
 
@@ -251,8 +261,11 @@ export function createUIControls(appState, handlers) {
       document.body.classList.toggle('ui-hidden');
     } else if (e.code === 'KeyV' && !appState.photoMode) {
       appState.autoTour = false;
-      appState.cameraMode = appState.cameraMode === 'walk' ? 'fly' : 'walk';
+      appState.cameraMode = appState.cameraMode === 'fly' ? 'walk' : 'fly';
       handlers.onModeChange(appState.cameraMode);
+      syncTourAndMode();
+    } else if (e.code === 'KeyF' && !appState.photoMode) {
+      handlers.onBoatToggle(false);
       syncTourAndMode();
     } else if (e.code === 'KeyP') {
       setPhotoModeUI(!appState.photoMode);
@@ -276,7 +289,7 @@ export function createUIControls(appState, handlers) {
     landmarkCard.classList.add('visible');
   }
 
-  function updateTelemetry({ fps, scale, tier, autoQuality, workerSource, thunderText, timeOfDay, autoTour, fov }) {
+  function updateTelemetry({ fps, scale, tier, autoQuality, workerSource, thunderText, timeOfDay, autoTour, cameraMode, promptText, fov }) {
     telemetryFps.textContent = `${fps} FPS`;
     telemetryScale.textContent = `${QUALITY_TIERS[tier].label} · ${scale.toFixed(2)}x`;
     if (appState.qualityTier !== tier || appState.autoQuality !== autoQuality) {
@@ -290,9 +303,16 @@ export function createUIControls(appState, handlers) {
       timeSlider.value = String(timeOfDay);
       timeVal.textContent = formatHour(timeOfDay);
     }
-    if (appState.autoTour !== autoTour) {
+    if (appState.autoTour !== autoTour || (cameraMode && appState.cameraMode !== cameraMode)) {
       appState.autoTour = autoTour;
+      if (cameraMode) appState.cameraMode = cameraMode;
       syncTourAndMode();
+    }
+    if (promptText && !appState.photoMode) {
+      actionPrompt.textContent = promptText;
+      actionPrompt.classList.add('visible');
+    } else {
+      actionPrompt.classList.remove('visible');
     }
     if (appState.photoMode && fov) {
       fovSlider.value = String(Math.round(fov));

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { WORLD, LANDMARKS, TOUR_CONTROL_POINTS, VIEWPOINTS } from '../config.js';
+import { WORLD, PIER, LANDMARKS, TOUR_CONTROL_POINTS, VIEWPOINTS } from '../config.js';
 
-export function createTourController(camera, domElement, { getHeight, getSlope, getWalkableDeckHeight, audio, water }) {
+export function createTourController(camera, domElement, { getHeight, getSlope, getWalkableDeckHeight, boatControl, resetBoatToPier, audio, water }) {
   const state = {
-    mode: 'walk', // 'walk' | 'fly'
+    mode: 'walk', // 'walk' | 'fly' | 'boat'
     autoTour: false,
     photoMode: false,
     yaw: VIEWPOINTS[0].yaw,
@@ -14,6 +14,10 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
     onPier: true,
     stepPhase: 0,
     wadeRippleTimer: 0,
+    wakeRippleTimer: 0,
+    boatCreakTimer: 5.5,
+    lastStrokeCount: 0,
+    promptText: '',
     tourT: 0.04,
     activeLandmark: null,
     landmarkTimer: 0,
@@ -51,9 +55,121 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
     return 'grass';
   }
 
+
+  function isBoatHullClear(cx, cz, yaw) {
+    // Keep away from outer map border & pier footprint
+    const lim = WORLD.HALF_SIZE - 24;
+    if (Math.abs(cx) > lim || Math.abs(cz) > lim) return false;
+    const sinY = Math.sin(yaw);
+    const cosY = Math.cos(yaw);
+    // Test center, bow (-Z), and stern (+Z)
+    for (const s of [-1.75, 0.0, 1.75]) {
+      const px = cx + sinY * s;
+      const pz = cz + cosY * s;
+      // Pier collision box
+      if (Math.abs(px - PIER.x) < 2.15 && pz > PIER.zEnd - 1.15 && pz < PIER.rampEndZ + 0.5) {
+        return false;
+      }
+      // Require sufficient glacier water depth so hull never grounds onto dry land
+      if (getHeight(px, pz) > WORLD.WATER_LEVEL - 0.55) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function findNearbyDryShore(cx, cz) {
+    // Search 16 radial directions at 3.4m and 5.2m for a gentle dry landing bank
+    for (const dist of [3.4, 5.2]) {
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        const tx = cx + Math.cos(ang) * dist;
+        const tz = cz + Math.sin(ang) * dist;
+        const h = getHeight(tx, tz);
+        if (h >= 0.12 && h < 4.2 && getSlope(tx, tz) < 0.72) {
+          return { x: tx, y: h, z: tz };
+        }
+      }
+    }
+    return null;
+  }
+
+  function boardBoat() {
+    if (!boatControl) return false;
+    audio.unlock();
+    state.autoTour = false;
+    state.mode = 'boat';
+    boatControl.boarded = true;
+    boatControl.moored = false;
+    boatControl.speed = 0;
+    boatControl.steer = 0;
+    state.lastStrokeCount = Math.floor(boatControl.strokePhase / (Math.PI * 2));
+    // Face forward over the wooden bow across the glacier lake
+    state.yaw = boatControl.yaw;
+    state.pitch = -0.04;
+    state.velY = 0;
+    audio.playFootstep('wood', false, false);
+    audio.playBoatCreak();
+    return true;
+  }
+
+  function disembarkBoat() {
+    if (!boatControl || state.mode !== 'boat') return false;
+    boatControl.boarded = false;
+    boatControl.speed = 0;
+    boatControl.steer = 0;
+    state.mode = 'walk';
+    state.velY = 0;
+    state.onGround = true;
+
+    const distPier = Math.hypot(boatControl.x - PIER.x, boatControl.z - 38.4);
+    if (distPier < 11.5) {
+      // Dock cleanly beside south pier & step onto weathered planks
+      if (resetBoatToPier) resetBoatToPier();
+      state.pos.set(PIER.x, PIER.deckY + 1.68, 39.2);
+      audio.playFootstep('wood', false, true);
+      return true;
+    }
+
+    const drySpot = findNearbyDryShore(boatControl.x, boatControl.z);
+    if (drySpot) {
+      // Step onto nearest lake shore & leave rowboat floating gently off that bank
+      state.pos.set(drySpot.x, drySpot.y + 1.68, drySpot.z);
+      audio.playFootstep('gravel', false, true);
+      return true;
+    }
+
+    // Out in deep mid-lake: return cleanly to south pier mooring so player is never stranded
+    if (resetBoatToPier) resetBoatToPier();
+    state.pos.set(PIER.x, PIER.deckY + 1.68, 39.2);
+    state.yaw = 0.12;
+    state.pitch = -0.04;
+    audio.playFootstep('wood', false, true);
+    return true;
+  }
+
+  function toggleBoat(forceFromPanel = false) {
+    if (!boatControl) return false;
+    if (state.mode === 'boat') {
+      return disembarkBoat();
+    }
+    const distBoat = Math.hypot(state.pos.x - boatControl.x, state.pos.z - boatControl.z);
+    if (forceFromPanel || distBoat < 8.5) {
+      return boardBoat();
+    }
+    return false;
+  }
+
   function teleportTo(viewpointId) {
     const vp = VIEWPOINTS.find((v) => v.id === viewpointId);
     if (!vp) return;
+    if (state.mode === 'boat' && boatControl) {
+      boatControl.boarded = false;
+      boatControl.speed = 0;
+      boatControl.steer = 0;
+      state.mode = 'walk';
+      if (viewpointId === 'pier' && resetBoatToPier) resetBoatToPier();
+    }
     state.autoTour = false;
     state.pos.set(vp.pos[0], vp.pos[1], vp.pos[2]);
     if (state.mode === 'walk') {
@@ -67,6 +183,15 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   }
 
   function setMode(nextMode) {
+    if (nextMode === 'boat') {
+      boardBoat();
+      return;
+    }
+    if (state.mode === 'boat' && boatControl) {
+      boatControl.boarded = false;
+      boatControl.speed = 0;
+      boatControl.steer = 0;
+    }
     state.mode = nextMode === 'fly' ? 'fly' : 'walk';
     if (state.mode === 'fly') {
       state.pos.y = Math.max(state.pos.y + 4.0, getHeight(state.pos.x, state.pos.z) + 5.5);
@@ -81,6 +206,11 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   function setAutoTour(val) {
     state.autoTour = !!val;
     if (state.autoTour) {
+      if (state.mode === 'boat' && boatControl) {
+        boatControl.boarded = false;
+        boatControl.speed = 0;
+        boatControl.steer = 0;
+      }
       state.mode = 'walk';
     }
   }
@@ -199,6 +329,100 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
         const surf = classifySurface(state.pos.x, state.pos.z, getHeight(state.pos.x, state.pos.z), deckY, (weatherState.totalSnowLineDrop !== undefined ? weatherState.totalSnowLineDrop : weatherState.snowLineDrop));
         audio.playFootstep(surf, false, false);
       }
+    } else if (state.mode === 'boat' && boatControl) {
+      // First-person wooden alpine rowboat physics & rowing strokes
+      const thrustInput =
+        (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+        (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const steerInput =
+        (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) -
+        (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+
+      const maxSpeed = isShift ? 6.4 : 4.1;
+      const accel = isShift ? 6.8 : 4.6;
+      if (thrustInput !== 0) {
+        boatControl.speed += thrustInput * accel * dt;
+      } else {
+        // Gentle water hydrodynamic drag
+        boatControl.speed *= Math.exp(-1.55 * dt);
+      }
+      boatControl.speed = THREE.MathUtils.clamp(boatControl.speed, -maxSpeed * 0.52, maxSpeed);
+      if (Math.abs(boatControl.speed) < 0.015 && thrustInput === 0) boatControl.speed = 0;
+
+      // Smooth rudder / differential oar turning
+      const targetSteer = steerInput;
+      boatControl.steer += (targetSteer - boatControl.steer) * Math.min(1, dt * 6.5);
+      const turnRate = (0.72 + Math.min(0.45, Math.abs(boatControl.speed) * 0.10)) * boatControl.steer;
+      const dYaw = turnRate * dt;
+      const nextYaw = boatControl.yaw + dYaw;
+
+      // Forward direction in local boat space is -Z -> world (-sin(yaw), -cos(yaw))
+      const nx = boatControl.x - Math.sin(nextYaw) * boatControl.speed * dt;
+      const nz = boatControl.z - Math.cos(nextYaw) * boatControl.speed * dt;
+
+      if (isBoatHullClear(nx, nz, nextYaw)) {
+        boatControl.x = nx;
+        boatControl.z = nz;
+        boatControl.yaw = nextYaw;
+        if (!dragging) state.yaw += dYaw;
+      } else if (isBoatHullClear(boatControl.x, boatControl.z, nextYaw)) {
+        // Allow pivoting away from shallow shoreline / pier without getting stuck
+        boatControl.yaw = nextYaw;
+        boatControl.speed *= -0.18;
+        if (!dragging) state.yaw += dYaw;
+      } else {
+        boatControl.speed *= -0.2;
+      }
+
+      // Advance rhythmic rowing stroke phase & fire synchronized oar splash audio + left/right blade ripples
+      const rowActive = Math.abs(thrustInput) > 0 || Math.abs(steerInput) > 0;
+      if (rowActive) {
+        const strokeFreq = isShift ? 3.9 : 2.85;
+        boatControl.strokePhase += dt * strokeFreq;
+        const curStroke = Math.floor((boatControl.strokePhase + 0.5) / (Math.PI * 2));
+        if (curStroke > state.lastStrokeCount) {
+          state.lastStrokeCount = curStroke;
+          audio.playOarStroke(isShift ? 1.0 : 0.72);
+          if (water) {
+            const cosY = Math.cos(boatControl.yaw);
+            const sinY = Math.sin(boatControl.yaw);
+            // Left & right oar blade tips (~1.75m abeam of hull)
+            water.addRipple(boatControl.x - cosY * 1.72, boatControl.z + sinY * 1.72, 0.62, elapsed);
+            water.addRipple(boatControl.x + cosY * 1.72, boatControl.z - sinY * 1.72, 0.62, elapsed);
+          }
+        }
+      }
+
+      // Continuous bow & stern wake ripples while gliding across the lake
+      if (Math.abs(boatControl.speed) > 0.65 && water) {
+        state.wakeRippleTimer -= dt;
+        if (state.wakeRippleTimer <= 0) {
+          state.wakeRippleTimer = Math.max(0.18, 0.44 - Math.abs(boatControl.speed) * 0.045);
+          const sinY = Math.sin(boatControl.yaw);
+          const cosY = Math.cos(boatControl.yaw);
+          // Stern trail ripple (+Z local = +sinY, +cosY)
+          water.addRipple(boatControl.x + sinY * 1.65, boatControl.z + cosY * 1.65, 0.48, elapsed);
+        }
+      }
+
+      // Occasional soft wooden hull creak while drifting on waves
+      state.boatCreakTimer -= dt;
+      if (state.boatCreakTimer <= 0) {
+        state.boatCreakTimer = 9.0 + Math.random() * 11.0;
+        if (Math.abs(boatControl.steer) > 0.25 || weatherState.effectiveWind > 0.45) {
+          audio.playBoatCreak();
+        }
+      }
+
+      // Position seated first-person camera on mid-aft thwart looking over the bow & oars
+      const seatSin = Math.sin(boatControl.yaw);
+      const seatCos = Math.cos(boatControl.yaw);
+      const seatLocalZ = 0.52;
+      state.pos.set(
+        boatControl.x + seatSin * seatLocalZ,
+        WORLD.WATER_LEVEL + 1.24 + boatControl.heave,
+        boatControl.z + seatCos * seatLocalZ
+      );
     } else if (state.mode === 'fly') {
       // Free-fly camera (allows soaring over snow peaks OR diving under glacier water!)
       const speed = isShift ? 34.0 : 14.5;
@@ -310,7 +534,28 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
     camera.rotation.order = 'YXZ';
     camera.rotation.y = state.yaw;
     camera.rotation.x = state.pitch;
-    camera.rotation.z = 0;
+    camera.rotation.z = state.mode === 'boat' && boatControl ? boatControl.roll * 0.28 : 0;
+
+    // Context-sensitive boarding / disembarking HUD prompt
+    if (boatControl && !state.autoTour && !state.photoMode) {
+      if (state.mode === 'boat') {
+        const distPier = Math.hypot(boatControl.x - PIER.x, boatControl.z - 38.4);
+        if (distPier < 11.5) {
+          state.promptText = '按 F 系泊登岸';
+        } else if (findNearbyDryShore(boatControl.x, boatControl.z)) {
+          state.promptText = '按 F 靠岸下船';
+        } else {
+          state.promptText = '';
+        }
+      } else if (state.mode === 'walk') {
+        const distBoat = Math.hypot(state.pos.x - boatControl.x, state.pos.z - boatControl.z);
+        state.promptText = distBoat < 8.5 ? '按 F 登舟泛湖' : '';
+      } else {
+        state.promptText = '';
+      }
+    } else {
+      state.promptText = '';
+    }
 
     // Documentary Landmark trigger check
     if (onLandmarkChange) {
@@ -350,6 +595,9 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
     setMode,
     setAutoTour,
     setPhotoMode,
+    toggleBoat,
+    boardBoat,
+    disembarkBoat,
     update,
   };
 }

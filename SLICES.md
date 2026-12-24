@@ -25,7 +25,7 @@
   - 使用 `LatheGeometry` 车削黄铜防风煤油灯（灯座油壶、防风罩、气道管、鼓形玻璃罩与烛焰），黄昏/夜间/暴雨阴暗时自动点亮并带微风摇曳火光，在湖面着色器中投出随波纹拉长的暖琥珀色倒影光柱。
   - 使用 `ExtrudeGeometry` 与 512×256 离屏 Canvas 雕刻木质海拔里程牌（带防雪坡顶、铁铆钉与方向指示，立柱与帽檐合批进现有桩基网格）。
 
-### Slice 4（当前版本）：高纬度北欧极光夜空与三季氛围切换
+### Slice 4：高纬度北欧极光夜空与三季氛围切换
 - **触碰文件**：`src/config.js`、`src/env/skyAndLight.js`、`src/world/terrain.js`、`src/world/foliage.js`、`src/world/water.js`、`src/world/tour.js`、`src/main.js`、`src/ui/controls.js`、`src/ui/styles.css`、`index.html`、`SLICES.md`
 - **已完成目标**：
   - 在天穹着色器内实现 5 层电离层投影的北欧极光帘幕（零额外 Draw Call、位于云层之后形成真实云影遮挡、采用 557.7nm 翠绿至 630nm 淡紫低饱和光谱），并随半分辨率平面倒影与湖面北岸微光实时联动。
@@ -34,4 +34,15 @@
 
 ---
 
-## 全部计划切片已闭环（Slice 1 – Slice 4）
+### Slice 5（当前版本）：登舟泛湖 — 第一人称木舟划行与动态木桨
+- **触碰文件**：`src/world/landmarks.js`、`src/world/tour.js`、`src/env/audio.js`、`src/main.js`、`src/ui/controls.js`、`src/ui/styles.css`、`index.html`、`SLICES.md`
+- **已完成目标**：
+  - 盘活 Slice 3 的系泊木舟：将双桨分离为绕舷侧桨锁转动的关节木桨（无人时收纳于船舷内侧，登舟后自动外展并随划行/转向节奏入水划动），系泊麻绳离岸自动解缆。
+  - 新增 `'boat'` 第一人称泛湖模式（靠近木舟按 `F` 或点击面板「登舟泛湖」一键登船）：`W/S` 惯性划行、`A/D` 差速转向、`Shift` 加速、鼠标拖拽 360° 环顾，并带船身水深与栈道防碰撞保护。
+  - 划桨入水同步触发左右桨尖涟漪、船尾尾波涟漪以及纯 Web Audio 合成的划水声与桨锁木质轻响（`playOarStroke` / `playBoatCreak`）；靠近栈道或浅滩按 `F` 靠岸下船，湖心按 `F` 自动安全返航系泊。
+
+---
+
+## 待规划后续切片（按需逐轮推进）
+
+### Slice 6（可选）：对岸北欧原木避难所与烟囱炊烟 / URL 明信片直达分享

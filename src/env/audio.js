@@ -352,6 +352,70 @@ export function createAudioEngine() {
     }, 2200);
   }
 
+
+  // Procedural wooden oar water-dip splash + subtle oarlock creak (Slice 5)
+  function playOarStroke(intensity = 0.75) {
+    if (!initialized || !ctx || !enabled) return;
+    const now = ctx.currentTime;
+    const amp = Math.max(0.06, Math.min(0.26, 0.14 * intensity));
+
+    // Layer 1: Water blade plunge & pull swoosh (bandpass noise frequency glide)
+    const splash = ctx.createBufferSource();
+    splash.buffer = noiseBuf;
+    const sf = ctx.createBiquadFilter();
+    sf.type = 'bandpass';
+    sf.frequency.setValueAtTime(940 + Math.random() * 220, now);
+    sf.frequency.exponentialRampToValueAtTime(340, now + 0.36);
+    sf.Q.value = 1.05;
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(amp, now + 0.045);
+    sg.gain.exponentialRampToValueAtTime(amp * 0.42, now + 0.22);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    splash.connect(sf).connect(sg).connect(underwaterFilter);
+    splash.start(now, Math.random() * 1.8, 0.45);
+
+    // Layer 2: Delicate wooden oarlock rub/creak
+    const creak = ctx.createOscillator();
+    creak.type = 'triangle';
+    const f0 = 165 + Math.random() * 45;
+    creak.frequency.setValueAtTime(f0, now + 0.02);
+    creak.frequency.exponentialRampToValueAtTime(f0 * 0.72, now + 0.17);
+    const cf = ctx.createBiquadFilter();
+    cf.type = 'bandpass';
+    cf.frequency.value = 280;
+    cf.Q.value = 2.6;
+    const cg = ctx.createGain();
+    cg.gain.setValueAtTime(0.0001, now + 0.02);
+    cg.gain.linearRampToValueAtTime(amp * 0.28, now + 0.06);
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+    creak.connect(cf).connect(cg).connect(underwaterFilter);
+    creak.start(now + 0.02);
+    creak.stop(now + 0.21);
+  }
+
+  // Soft wooden hull settling timber creak when boarding or turning
+  function playBoatCreak() {
+    if (!initialized || !ctx || !enabled) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    const f0 = 108 + Math.random() * 24;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.linearRampToValueAtTime(f0 * 0.84, now + 0.26);
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.value = 210;
+    flt.Q.value = 4.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    osc.connect(flt).connect(g).connect(underwaterFilter);
+    osc.start(now);
+    osc.stop(now + 0.30);
+  }
+
   // 6-surface footsteps: wood (pier), water, snow, rock, gravel, grass
   function playFootstep(surface, isRunning = false, isLanding = false) {
     if (!initialized || !ctx || !enabled) return;
@@ -430,6 +494,8 @@ export function createAudioEngine() {
     update,
     playThunder,
     playEagleCry,
+    playOarStroke,
+    playBoatCreak,
     playFootstep,
     setEnabled(val) { enabled = !!val; },
     setVolume(val) { volume = Math.max(0, Math.min(1, val)); },
