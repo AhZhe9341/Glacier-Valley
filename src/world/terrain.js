@@ -99,6 +99,8 @@ export function createTerrainSystem(scene, payload) {
     uNightFactor: { value: 0.0 },
     uLightningFlash: { value: 0.0 },
     uShadowSteps: { value: 10 },
+    uSeasonAutumn: { value: 0.0 },
+    uSeasonWinter: { value: 0.0 },
   };
 
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -144,6 +146,8 @@ export function createTerrainSystem(scene, payload) {
         uniform float uNightFactor;
         uniform float uLightningFlash;
         uniform int uShadowSteps;
+        uniform float uSeasonAutumn;
+        uniform float uSeasonWinter;
         varying vec3 vWorldPos;
         varying vec3 vWorldNorm;
         ${SHARED_CLOUD_GLSL}
@@ -207,6 +211,15 @@ export function createTerrainSystem(scene, payload) {
         vec3 gravelShore = mix(vec3(0.28, 0.27, 0.24), vec3(0.41, 0.39, 0.35), granite);
         vec3 meadowLush = mix(vec3(0.15, 0.22, 0.11), vec3(0.24, 0.29, 0.14), macro);
         vec3 meadowDry = mix(vec3(0.28, 0.26, 0.15), vec3(0.35, 0.31, 0.19), micro);
+        // Autumn golden tundra & russet alpine heather palette
+        vec3 autumnGold = mix(vec3(0.36, 0.24, 0.10), vec3(0.44, 0.31, 0.13), macro);
+        vec3 autumnRusset = mix(vec3(0.34, 0.16, 0.09), vec3(0.28, 0.18, 0.11), micro);
+        meadowLush = mix(meadowLush, autumnGold, uSeasonAutumn * 0.88);
+        meadowDry = mix(meadowDry, autumnRusset, uSeasonAutumn * 0.85);
+        // Winter frosted dormant tundra under snowpack
+        vec3 winterTundra = mix(vec3(0.22, 0.22, 0.21), vec3(0.34, 0.35, 0.36), micro);
+        meadowLush = mix(meadowLush, winterTundra, uSeasonWinter * 0.85);
+        meadowDry = mix(meadowDry, winterTundra, uSeasonWinter * 0.85);
         vec3 grassCol = mix(meadowLush, meadowDry, smoothstep(0.42, 0.78, macro * 0.75 + micro * 0.35));
         vec3 earthRoot = mix(vec3(0.16, 0.13, 0.10), vec3(0.23, 0.19, 0.14), micro);
         vec3 rockDark = mix(vec3(0.16, 0.17, 0.19), vec3(0.27, 0.28, 0.30), strata);
@@ -234,8 +247,10 @@ export function createTerrainSystem(scene, payload) {
         // Dynamic alpine snowline (responds to weather snowLineDrop + north-facing pockets)
         float snowLine = 31.0 - uSnowLineDrop + (macro - 0.5) * 9.0 + wN.z * 3.5;
         float snowMask = smoothstep(snowLine, snowLine + 9.5, h) * (1.0 - smoothstep(0.38, 0.66, slope));
-        if (uSnowLineDrop > 2.0) {
-          float dustSnow = smoothstep(4.0, 26.0, h) * (1.0 - smoothstep(0.32, 0.60, slope)) * (uSnowLineDrop / 17.5) * 0.55;
+        if (uSnowLineDrop > 2.0 || uSeasonWinter > 0.05) {
+          float dustSnow = smoothstep(4.0 - uSeasonWinter * 2.9, 26.0 - uSeasonWinter * 16.0, h)
+                         * (1.0 - smoothstep(0.32, 0.62, slope))
+                         * clamp(uSnowLineDrop / 17.5, 0.0, 1.15) * (0.55 + uSeasonWinter * 0.42);
           snowMask = clamp(max(snowMask, dustSnow), 0.0, 1.0);
         }
         albedo = mix(albedo, snowCol, snowMask);
@@ -413,7 +428,7 @@ export function createTerrainSystem(scene, payload) {
   if (boulderMesh.instanceColor) boulderMesh.instanceColor.needsUpdate = true;
   scene.add(boulderMesh);
 
-  function update(elapsed, skyState, weatherState, lightningState) {
+  function update(elapsed, skyState, weatherState, lightningState, seasonState = null) {
     uniforms.uSunDir.value.copy(skyState.sunDir);
     uniforms.uSunColor.value.copy(skyState.sunColor);
     uniforms.uSkyColor.value.copy(skyState.horizonColor);
@@ -424,7 +439,10 @@ export function createTerrainSystem(scene, payload) {
     uniforms.uCloudCover.value = weatherState.cloudCover;
     uniforms.uCloudDarkness.value = weatherState.cloudDarkness;
     uniforms.uWetness.value = weatherState.wetness;
-    uniforms.uSnowLineDrop.value = weatherState.snowLineDrop;
+    const seasonSnow = seasonState ? seasonState.snowLineDrop : 0.0;
+    uniforms.uSnowLineDrop.value = Math.min(30.5, weatherState.snowLineDrop + seasonSnow);
+    uniforms.uSeasonAutumn.value = seasonState ? seasonState.autumn : 0.0;
+    uniforms.uSeasonWinter.value = seasonState ? seasonState.winter : 0.0;
     uniforms.uNightFactor.value = skyState.nightFactor;
     uniforms.uLightningFlash.value = lightningState.flash;
   }

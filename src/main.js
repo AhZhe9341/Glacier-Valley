@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, QUALITY_TIERS } from './config.js';
+import { WORLD, QUALITY_TIERS, SEASON_PRESETS } from './config.js';
 import { createFrameGovernor } from './core/governor.js';
 import { createProceduralTextures } from './core/textures.js';
 import { createPostProcess } from './core/postProcess.js';
@@ -74,6 +74,17 @@ async function boot() {
     exposure: 1.0,
     qualityTier: 'medium',
     autoQuality: true,
+    seasonId: 'summer',
+    auroraEnabled: true,
+  };
+
+  // Smoothly interpolated seasonal state (zero per-frame allocations)
+  const seasonCurrent = {
+    id: 'summer',
+    autumn: 0.0,
+    winter: 0.0,
+    snowLineDrop: 0.0,
+    auroraBoost: SEASON_PRESETS.summer.auroraBoost,
   };
 
   function applyQuality(tierId) {
@@ -123,6 +134,27 @@ async function boot() {
 
   const ui = createUIControls(appState, {
     onWeatherChange: (id) => weather.setWeather(id),
+    onSeasonChange: (id) => {
+      if (SEASON_PRESETS[id]) {
+        appState.seasonId = id;
+        seasonCurrent.id = id;
+      }
+    },
+    onAuroraToggle: (en) => {
+      appState.auroraEnabled = !!en;
+    },
+    onJumpAuroraNight: () => {
+      appState.autoCycle = false;
+      appState.auroraEnabled = true;
+      appState.timeOfDay = 23.2;
+      appState.weatherId = 'clear';
+      weather.setWeather('clear');
+      if (appState.seasonId === 'summer') {
+        appState.seasonId = 'winter';
+        seasonCurrent.id = 'winter';
+      }
+      tour.teleportTo('pier');
+    },
     onQualityChange: ({ auto, tier }) => {
       if (auto) {
         governor.setAutoTier(true);
@@ -152,7 +184,7 @@ async function boot() {
       // Render synchronously right before capture so PNG is guaranteed crisp without preserveDrawingBuffer overhead
       renderFrame();
       const link = document.createElement('a');
-      link.download = `glacier-valley-slice3-${Date.now()}.png`;
+      link.download = `glacier-valley-slice4-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     },
@@ -180,8 +212,24 @@ async function boot() {
       }
     }
 
-    // Update sky, weather, lightning & physically delayed thunder
-    const skyState = sky.update(appState.timeOfDay, elapsed, camera.position, weather.current, weather.lightning);
+    // Smoothly interpolate seasonal atmosphere (~2.2s transition)
+    const targetSeason = SEASON_PRESETS[appState.seasonId] || SEASON_PRESETS.summer;
+    const sLerp = Math.min(1, dt * 0.65);
+    seasonCurrent.autumn += (targetSeason.autumn - seasonCurrent.autumn) * sLerp;
+    seasonCurrent.winter += (targetSeason.winter - seasonCurrent.winter) * sLerp;
+    seasonCurrent.snowLineDrop += (targetSeason.snowLineDrop - seasonCurrent.snowLineDrop) * sLerp;
+    seasonCurrent.auroraBoost += (targetSeason.auroraBoost - seasonCurrent.auroraBoost) * sLerp;
+
+    // Update sky (with Nordic Aurora Borealis), weather, lightning & physically delayed thunder
+    const skyState = sky.update(
+      appState.timeOfDay,
+      elapsed,
+      camera.position,
+      weather.current,
+      weather.lightning,
+      seasonCurrent,
+      appState.auroraEnabled
+    );
     const { weather: wState, lightning: lState } = weather.update(
       appState.photoMode ? 0 : dt,
       elapsed,
@@ -194,15 +242,17 @@ async function boot() {
       }
     );
 
+    wState.totalSnowLineDrop = Math.min(30.5, wState.snowLineDrop + seasonCurrent.snowLineDrop);
+
     // Update first-person hiking / free-fly / auto-tour
     tour.update(dt, elapsed, appState.timeOfDay, wState, (info) => ui.showLandmark(info));
 
     // Update world systems
     const lanternState = landmarks.update(elapsed, skyState, wState);
-    terrain.update(elapsed, skyState, wState, lState);
-    water.update(elapsed, skyState, wState, lanternState);
+    terrain.update(elapsed, skyState, wState, lState, seasonCurrent);
+    water.update(elapsed, skyState, wState, lanternState, seasonCurrent);
     stream.update(appState.photoMode ? 0 : dt, elapsed, skyState, wState, water);
-    foliage.update(elapsed, camera.position, skyState, wState);
+    foliage.update(elapsed, camera.position, skyState, wState, seasonCurrent);
     mist.update(elapsed, appState.timeOfDay, skyState, wState);
 
     // Underwater detection (triggers blue-green refraction/caustic tint + Web Audio 360Hz lowpass muffling)

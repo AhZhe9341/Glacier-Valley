@@ -50,6 +50,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     uNightFactor: { value: 0.0 },
     uLanternPos: { value: new THREE.Vector3(15.34, 2.04, 36.1) },
     uLanternIntensity: { value: 0.0 },
+    uAuroraGlow: { value: 0.0 },
+    uSeasonWinter: { value: 0.0 },
     uRipples: { value: ripples },
   };
 
@@ -98,6 +100,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
       uniform float uNightFactor;
       uniform vec3 uLanternPos;
       uniform float uLanternIntensity;
+      uniform float uAuroraGlow;
+      uniform float uSeasonWinter;
       uniform vec4 uRipples[${MAX_RIPPLES}];
 
       varying vec3 vWorldPos;
@@ -174,7 +178,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
 
         // Beer-Lambert glacier lake depth absorption (clear olive-pebble shallows -> deep alpine slate blue)
         vec3 shallowBed = vec3(0.20, 0.23, 0.20) * (1.0 - uNightFactor * 0.82);
-        vec3 deepWater = mix(vec3(0.035, 0.105, 0.145), vec3(0.008, 0.022, 0.038), uNightFactor);
+        vec3 winterDeep = mix(vec3(0.022, 0.072, 0.125), vec3(0.006, 0.018, 0.036), uNightFactor);
+        vec3 deepWater = mix(mix(vec3(0.035, 0.105, 0.145), vec3(0.008, 0.022, 0.038), uNightFactor), winterDeep, uSeasonWinter * 0.75);
         vec3 absorb = exp(-depth * vec3(0.55, 0.24, 0.19));
         vec3 waterBody = mix(deepWater, shallowBed, absorb);
 
@@ -202,6 +207,13 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
         float cosTheta = max(dot(N, V), 0.0);
         float fresnel = 0.02 + 0.98 * pow(max(0.0, 1.0 - cosTheta), 5.0);
         fresnel = clamp(fresnel * (1.0 - localRough * 0.18), 0.03, 0.94);
+
+        // Subtle emerald aurora shimmer across calm northern lake ripples (complements real-time planar aurora reflection)
+        if (uAuroraGlow > 0.01 && gl_FrontFacing) {
+          float northWater = smoothstep(45.0, -55.0, vWorldPos.z);
+          float shimmer = 0.55 + 0.45 * sin(vWorldPos.x * 0.18 + uTime * 0.65 + N.x * 6.0);
+          reflCol += vec3(0.08, 0.36, 0.24) * uAuroraGlow * northWater * shimmer * (0.28 + 0.42 * (1.0 - localRough));
+        }
 
         vec3 col = mix(waterBody, reflCol, fresnel);
 
@@ -323,7 +335,7 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     }
   }
 
-  function update(elapsed, skyState, weatherState, lanternState) {
+  function update(elapsed, skyState, weatherState, lanternState, seasonState = null) {
     uniforms.uTime.value = elapsed;
     uniforms.uWindSpeed.value = weatherState.effectiveWind;
     uniforms.uCloudCover.value = weatherState.cloudCover;
@@ -339,6 +351,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
       uniforms.uLanternPos.value.copy(lanternState.pos);
       uniforms.uLanternIntensity.value = lanternState.intensity;
     }
+    uniforms.uAuroraGlow.value = skyState.auroraStrength || 0.0;
+    uniforms.uSeasonWinter.value = seasonState ? seasonState.winter : 0.0;
   }
 
   return {

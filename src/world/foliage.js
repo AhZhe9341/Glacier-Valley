@@ -163,9 +163,11 @@ export function createFoliageSystem(scene, payload, textures) {
     uSnowLineDrop: { value: 0.0 },
     uFogColor: { value: new THREE.Color(0.60, 0.70, 0.78) },
     uFogDensity: { value: 0.0021 },
+    uSeasonAutumn: { value: 0.0 },
+    uSeasonWinter: { value: 0.0 },
   };
 
-  function injectFoliageShader(mat, { swayScale = 0.25, snowTint = true } = {}) {
+  function injectFoliageShader(mat, { swayScale = 0.25, snowTint = true, foliageKind = 'tree' } = {}) {
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, sharedUniforms);
       shader.vertexShader = shader.vertexShader
@@ -201,15 +203,31 @@ export function createFoliageSystem(scene, payload, textures) {
           uniform float uSnowLineDrop;
           uniform vec3 uFogColor;
           uniform float uFogDensity;
+          uniform float uSeasonAutumn;
+          uniform float uSeasonWinter;
           varying vec3 vFWorldPos;
           varying float vLocalY;`
         )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
+          ${foliageKind === 'tree' ? `
+          // Autumn: subalpine larch trees turn golden-amber while Norway spruce stays deep evergreen
+          float larchHash = fract(sin(dot(floor(vFWorldPos.xz * 0.16), vec2(127.1, 311.7))) * 43758.5453);
+          float larchMask = smoothstep(0.54, 0.74, larchHash) * uSeasonAutumn;
+          vec3 larchGold = mix(vec3(0.68, 0.44, 0.14), vec3(0.84, 0.58, 0.19), clamp(vLocalY / 10.0, 0.0, 1.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, larchGold, larchMask * 0.85);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.95, 0.80), uSeasonAutumn * (1.0 - larchMask) * 0.35);
+          ` : foliageKind === 'grass' ? `
+          // Autumn golden sedge & Winter frost-bleached grass
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.39, 0.17), uSeasonAutumn * 0.78);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.81, 0.86), uSeasonWinter * 0.76);
+          ` : ''}
           ${snowTint ? `
-          float canopySnow = smoothstep(2.5, 9.5, vLocalY) * clamp((vFWorldPos.y - (22.0 - uSnowLineDrop * 1.35)) / 10.0, 0.0, 1.0);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.93, 0.97), canopySnow * 0.78);
+          float canopySnow = smoothstep(2.5 - uSeasonWinter * 1.4, 9.5 - uSeasonWinter * 3.0, vLocalY)
+                           * clamp((vFWorldPos.y - (22.0 - uSnowLineDrop * 1.35)) / 10.0, 0.0, 1.0);
+          canopySnow = clamp(max(canopySnow, uSeasonWinter * smoothstep(2.2, 7.5, vLocalY) * 0.72), 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.93, 0.97), canopySnow * 0.82);
           ` : ''}`
         )
         .replace(
@@ -230,7 +248,7 @@ export function createFoliageSystem(scene, payload, textures) {
     vertexColors: true,
     roughness: 0.94,
   });
-  injectFoliageShader(trunkMat, { swayScale: 0.015, snowTint: false });
+  injectFoliageShader(trunkMat, { swayScale: 0.015, snowTint: false, foliageKind: 'trunk' });
 
   const boughMat = new THREE.MeshStandardMaterial({
     map: textures.spruceBoughTex,
@@ -239,7 +257,7 @@ export function createFoliageSystem(scene, payload, textures) {
     vertexColors: true,
     roughness: 0.88,
   });
-  injectFoliageShader(boughMat, { swayScale: 0.032, snowTint: true });
+  injectFoliageShader(boughMat, { swayScale: 0.032, snowTint: true, foliageKind: 'tree' });
 
   const trunkMesh = new THREE.InstancedMesh(buildTrunkGeo(), trunkMat, nearCount);
   const boughMesh = new THREE.InstancedMesh(buildSpruceCanopyGeo(), boughMat, nearCount);
@@ -277,7 +295,7 @@ export function createFoliageSystem(scene, payload, textures) {
     vertexColors: true,
     roughness: 0.92,
   });
-  injectFoliageShader(farMat, { swayScale: 0.022, snowTint: true });
+  injectFoliageShader(farMat, { swayScale: 0.022, snowTint: true, foliageKind: 'tree' });
 
   const farMesh = new THREE.InstancedMesh(buildImpostorGeo(), farMat, farCount);
   farMesh.receiveShadow = true;
@@ -306,7 +324,7 @@ export function createFoliageSystem(scene, payload, textures) {
     vertexColors: true,
     roughness: 0.92,
   });
-  injectFoliageShader(grassMat, { swayScale: 0.38, snowTint: false });
+  injectFoliageShader(grassMat, { swayScale: 0.38, snowTint: false, foliageKind: 'grass' });
 
   const grassMesh = new THREE.InstancedMesh(buildGrassGeo(), grassMat, grassCount);
   grassMesh.receiveShadow = true;
@@ -432,10 +450,13 @@ export function createFoliageSystem(scene, payload, textures) {
   dustMesh.frustumCulled = false;
   scene.add(dustMesh);
 
-  function update(elapsed, cameraPos, skyState, weatherState) {
+  function update(elapsed, cameraPos, skyState, weatherState, seasonState = null) {
     sharedUniforms.uTime.value = elapsed;
     sharedUniforms.uWindSpeed.value = weatherState.effectiveWind;
-    sharedUniforms.uSnowLineDrop.value = weatherState.snowLineDrop;
+    const seasonSnow = seasonState ? seasonState.snowLineDrop : 0.0;
+    sharedUniforms.uSnowLineDrop.value = Math.min(30.5, weatherState.snowLineDrop + seasonSnow);
+    sharedUniforms.uSeasonAutumn.value = seasonState ? seasonState.autumn : 0.0;
+    sharedUniforms.uSeasonWinter.value = seasonState ? seasonState.winter : 0.0;
     sharedUniforms.uFogColor.value.copy(skyState.fogColor);
     sharedUniforms.uFogDensity.value = 0.0021 * weatherState.fogMult;
 

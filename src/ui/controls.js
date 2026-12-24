@@ -1,4 +1,4 @@
-import { WEATHER_PRESETS, VIEWPOINTS, QUALITY_TIERS } from '../config.js';
+import { WEATHER_PRESETS, VIEWPOINTS, QUALITY_TIERS, SEASON_PRESETS } from '../config.js';
 
 export function formatHour(h) {
   const hh = Math.floor(((h % 24) + 24) % 24);
@@ -15,6 +15,9 @@ export function createUIControls(appState, handlers) {
   const windSlider = document.getElementById('wind-slider');
   const windVal = document.getElementById('wind-val');
   const weatherWrap = document.getElementById('weather-btns');
+  const seasonWrap = document.getElementById('season-btns');
+  const auroraBtn = document.getElementById('btn-aurora');
+  const auroraNightBtn = document.getElementById('btn-aurora-night');
   const qualityWrap = document.getElementById('quality-btns');
   const qualityModeVal = document.getElementById('quality-mode-val');
   const viewpointWrap = document.getElementById('viewpoint-btns');
@@ -85,6 +88,49 @@ export function createUIControls(appState, handlers) {
     weatherButtons.set(preset.id, btn);
   }
 
+
+
+  // Season presets (Summer / Autumn / Winter)
+  const seasonButtons = new Map();
+  function syncSeasonButtons() {
+    for (const [id, b] of seasonButtons) b.classList.toggle('active', id === appState.seasonId);
+  }
+  for (const preset of Object.values(SEASON_PRESETS)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ui-btn' + (preset.id === appState.seasonId ? ' active' : '');
+    btn.textContent = preset.label;
+    btn.addEventListener('click', () => {
+      appState.seasonId = preset.id;
+      syncSeasonButtons();
+      handlers.onSeasonChange(preset.id);
+    });
+    seasonWrap.appendChild(btn);
+    seasonButtons.set(preset.id, btn);
+  }
+
+  // Nordic Aurora toggle & 1-click Aurora Night shortcut
+  function syncAuroraBtn() {
+    auroraBtn.classList.toggle('active', appState.auroraEnabled);
+    auroraBtn.textContent = appState.auroraEnabled ? '极光夜空: 开' : '极光夜空: 关';
+  }
+  auroraBtn.addEventListener('click', () => {
+    appState.auroraEnabled = !appState.auroraEnabled;
+    syncAuroraBtn();
+    handlers.onAuroraToggle(appState.auroraEnabled);
+  });
+  auroraNightBtn.addEventListener('click', () => {
+    handlers.onJumpAuroraNight();
+    timeSlider.value = String(appState.timeOfDay);
+    timeVal.textContent = formatHour(appState.timeOfDay);
+    cycleBtn.classList.toggle('active', appState.autoCycle);
+    cycleBtn.textContent = appState.autoCycle ? '昼夜循环: 开' : '昼夜循环: 关';
+    for (const [id, b] of weatherButtons) b.classList.toggle('active', id === appState.weatherId);
+    syncSeasonButtons();
+    syncAuroraBtn();
+    syncTourAndMode();
+  });
+  syncAuroraBtn();
 
   // 3-Tier Adaptive Quality buttons (Auto / Low / Medium / High — stateless)
   const qualityButtons = new Map();

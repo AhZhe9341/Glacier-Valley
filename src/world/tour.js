@@ -196,7 +196,7 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
       const prevPhase = state.stepPhase;
       state.stepPhase += dt * 1.75;
       if (Math.floor(state.stepPhase) > Math.floor(prevPhase)) {
-        const surf = classifySurface(state.pos.x, state.pos.z, getHeight(state.pos.x, state.pos.z), deckY, weatherState.snowLineDrop);
+        const surf = classifySurface(state.pos.x, state.pos.z, getHeight(state.pos.x, state.pos.z), deckY, (weatherState.totalSnowLineDrop !== undefined ? weatherState.totalSnowLineDrop : weatherState.snowLineDrop));
         audio.playFootstep(surf, false, false);
       }
     } else if (state.mode === 'fly') {
@@ -274,7 +274,7 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
       const targetEyeY = floorY + eyeHeight;
       if (state.pos.y <= targetEyeY) {
         if (!state.onGround && state.velY < -3.2) {
-          const surf = classifySurface(state.pos.x, state.pos.z, finalTerrainH, finalDeck, weatherState.snowLineDrop);
+          const surf = classifySurface(state.pos.x, state.pos.z, finalTerrainH, finalDeck, (weatherState.totalSnowLineDrop !== undefined ? weatherState.totalSnowLineDrop : weatherState.snowLineDrop));
           audio.playFootstep(surf, isShift, true);
         }
         state.pos.y = targetEyeY;
@@ -288,7 +288,7 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
         const prev = state.stepPhase;
         state.stepPhase += dt * freq;
         if (Math.floor(state.stepPhase) > Math.floor(prev)) {
-          const surf = classifySurface(state.pos.x, state.pos.z, finalTerrainH, finalDeck, weatherState.snowLineDrop);
+          const surf = classifySurface(state.pos.x, state.pos.z, finalTerrainH, finalDeck, (weatherState.totalSnowLineDrop !== undefined ? weatherState.totalSnowLineDrop : weatherState.snowLineDrop));
           audio.playFootstep(surf, isShift, false);
         }
         if (wading) {

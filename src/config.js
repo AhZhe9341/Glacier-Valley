@@ -219,3 +219,31 @@ export const QUALITY_TIERS = {
     minGovScale: 0.78,
   },
 };
+
+
+export const SEASON_PRESETS = {
+  summer: {
+    id: 'summer',
+    label: '初夏',
+    autumn: 0.0,
+    winter: 0.0,
+    snowLineDrop: 0.0,
+    auroraBoost: 0.78,
+  },
+  autumn: {
+    id: 'autumn',
+    label: '深秋',
+    autumn: 1.0,
+    winter: 0.0,
+    snowLineDrop: 6.5,
+    auroraBoost: 1.0,
+  },
+  winter: {
+    id: 'winter',
+    label: '隆冬',
+    autumn: 0.0,
+    winter: 1.0,
+    snowLineDrop: 25.5,
+    auroraBoost: 1.32,
+  },
+};

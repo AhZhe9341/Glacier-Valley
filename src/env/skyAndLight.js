@@ -77,6 +77,7 @@ export function createSkyAndLight(scene) {
     uNightFactor: { value: 0.0 },
     uLightningDir: { value: new THREE.Vector3(0.2, 0.35, -0.9).normalize() },
     uLightningFlash: { value: 0.0 },
+    uAuroraStrength: { value: 0.0 },
   };
 
   const skyMat = new THREE.ShaderMaterial({
@@ -106,6 +107,7 @@ export function createSkyAndLight(scene) {
       uniform float uNightFactor;
       uniform vec3 uLightningDir;
       uniform float uLightningFlash;
+      uniform float uAuroraStrength;
 
       varying vec3 vWorldDir;
       ${SHARED_CLOUD_GLSL}
@@ -153,6 +155,46 @@ export function createSkyAndLight(scene) {
           vec3 mw = vec3(0.11, 0.14, 0.21) * band * dust * smoothstep(0.05, 0.35, dir.y);
           float skyClear = (1.0 - uCloudCover * 0.82);
           sky += (vec3(0.82, 0.88, 1.0) * star * twinkle * 1.45 + mw) * uNightFactor * skyClear * smoothstep(0.02, 0.22, dir.y);
+        }
+
+
+        // Photorealistic Nordic Aurora Borealis curtains across the northern peaks (rendered behind clouds)
+        if (uAuroraStrength > 0.005 && dir.y > 0.025 && dir.z < 0.42) {
+          float northMask = smoothstep(0.42, -0.22, dir.z);
+          float elevMask = smoothstep(0.025, 0.16, dir.y) * smoothstep(0.86, 0.24, dir.y);
+          vec2 baseP = dir.xz / (dir.y + 0.16);
+          vec3 auroraSum = vec3(0.0);
+
+          for (int i = 0; i < 5; i++) {
+            float fi = float(i) / 4.0;
+            // Project onto 5 ascending ionospheric altitude shells
+            vec2 p = baseP * (1.08 + fi * 0.26);
+            float drift = uTime * 0.065;
+            float fold = cFbm(vec2(p.x * 0.42 + drift, p.y * 0.28 - drift * 0.4));
+            float waveA = sin(p.x * 1.15 + uTime * 0.085 + fold * 4.2) * 0.48;
+            float waveB = cos(p.x * 0.85 - uTime * 0.062 + fold * 3.1) * 0.38;
+
+            // Two sweeping northern curtain arcs
+            float arc1 = exp(-abs(p.y + 1.38 + waveA) * 3.1);
+            float arc2 = exp(-abs(p.y + 2.35 + waveB) * 2.35) * 0.74;
+
+            // Fine vertical geomagnetic ray striations
+            float stria = cNoise(vec2(p.x * 6.8 + waveA * 2.2 + fi * 0.35, p.y * 1.4 - uTime * 0.055));
+            float rayMod = 0.38 + 0.62 * smoothstep(0.22, 0.84, stria);
+
+            // Physical emission spectrum: 557.7nm oxygen emerald at lower edge -> glacial teal -> 630nm muted violet top
+            vec3 cLow = vec3(0.16, 0.82, 0.48);
+            vec3 cMid = vec3(0.14, 0.56, 0.58);
+            vec3 cTop = vec3(0.44, 0.20, 0.58);
+            vec3 layerCol = mix(mix(cLow, cMid, smoothstep(0.0, 0.55, fi)), cTop, smoothstep(0.48, 1.0, fi));
+
+            // Crisp bright bottom curtain edge, wispy fading top
+            float altWeight = mix(1.0, 0.24, fi);
+            auroraSum += layerCol * (arc1 + arc2) * rayMod * altWeight;
+          }
+
+          float clearSky = 1.0 - uCloudCover * 0.62;
+          sky += auroraSum * northMask * elevMask * clearSky * uAuroraStrength * 0.42;
         }
 
         // Volumetric-feel FBM cloud dome projected onto cloud ceiling plane (y = 260m)
@@ -229,9 +271,11 @@ export function createSkyAndLight(scene) {
 
   const cOvercastSky = new THREE.Color(0x4c5864);
   const cStormSky = new THREE.Color(0x28313c);
+  const cAuroraAmbient = new THREE.Color(0x226856);
+  const cWinterZenith = new THREE.Color(0x163c6e);
   const cMuteTmp = new THREE.Color();
 
-  function update(timeOfDay, elapsed, cameraPos, weatherState, lightningState) {
+  function update(timeOfDay, elapsed, cameraPos, weatherState, lightningState, seasonState = null, auroraEnabled = true) {
     // Solar arc: 6:00 sunrise (east +X), 12:00 zenith (south-ish), 18:00 sunset (west -X)
     const sunAngle = ((timeOfDay - 6.0) / 24.0) * Math.PI * 2.0;
     const elev = Math.sin(sunAngle);
@@ -265,7 +309,24 @@ export function createSkyAndLight(scene) {
     cMuteTmp.copy(targetMute).multiplyScalar(nightScale * 1.15);
     horizonColor.lerp(cMuteTmp, overcast * 0.78);
 
+    // Crisp high-latitude winter sky shift
+    const winterAmt = seasonState ? seasonState.winter : 0.0;
+    if (winterAmt > 0.01) {
+      zenithColor.lerp(cWinterZenith, winterAmt * dayFactor * 0.35);
+    }
+
+    // Photorealistic aurora activity: peaks during clear dark nights, boosted in autumn/winter
+    const auroraBoost = seasonState ? seasonState.auroraBoost : 1.0;
+    const clearNightMask = nightFactor * Math.max(0.0, 1.0 - weatherState.cloudDarkness * 1.45);
+    const slowPulse = 0.82 + 0.18 * Math.sin(elapsed * 0.14) * Math.cos(elapsed * 0.07);
+    const auroraStrength = auroraEnabled
+      ? THREE.MathUtils.clamp(clearNightMask * auroraBoost * slowPulse, 0.0, 1.35)
+      : 0.0;
+
     fogColor.copy(horizonColor).lerp(zenithColor, 0.22);
+    if (auroraStrength > 0.02) {
+      fogColor.lerp(cAuroraAmbient, Math.min(0.20, auroraStrength * 0.14));
+    }
 
     // Update sky dome position & uniforms
     skyMesh.position.copy(cameraPos);
@@ -282,6 +343,7 @@ export function createSkyAndLight(scene) {
     skyUniforms.uNightFactor.value = nightFactor;
     skyUniforms.uLightningDir.value.copy(lightningState.dir);
     skyUniforms.uLightningFlash.value = lightningState.flash;
+    skyUniforms.uAuroraStrength.value = auroraStrength;
 
     // Position primary light (Sun during day, Moon at night) with texel-snapped shadow target
     const activeDir = elev > -0.02 ? sunDir : moonDir;
@@ -310,7 +372,10 @@ export function createSkyAndLight(scene) {
       0.18 * (1 - nightFactor * 0.75),
       0.15 * (1 - nightFactor * 0.70)
     );
-    hemiLight.intensity = (0.36 + 0.68 * dayFactor) * (1.0 - overcast * 0.25) + nightFactor * 0.22;
+    if (auroraStrength > 0.02) {
+      hemiLight.color.lerp(cAuroraAmbient, Math.min(0.36, auroraStrength * 0.28));
+    }
+    hemiLight.intensity = (0.36 + 0.68 * dayFactor) * (1.0 - overcast * 0.25) + nightFactor * 0.22 + auroraStrength * 0.11;
 
     // Distant storm lightning directional burst
     lightningLight.position.copy(lightningState.dir).multiplyScalar(150);
@@ -327,6 +392,7 @@ export function createSkyAndLight(scene) {
       nightFactor,
       twilight,
       sunElev: elev,
+      auroraStrength,
     };
   }
 

@@ -194,6 +194,11 @@ input[type="range"]::-webkit-slider-thumb {
   grid-template-columns: repeat(2, 1fr);
   gap: 5px;
 }
+.btn-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
 .btn-grid-4 {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
