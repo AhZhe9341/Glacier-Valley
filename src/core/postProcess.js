@@ -33,6 +33,9 @@ export function createPostProcess(renderer) {
     uUnderwater: { value: 0.0 },
     uUnderwaterDepth: { value: 0.0 },
     uLightningFlash: { value: 0.0 },
+    uDofStrength: { value: 0.0 },
+    uFocusDist: { value: 24.0 },
+    uLetterbox: { value: 0.0 },
   };
 
   const mat = new THREE.ShaderMaterial({
@@ -61,6 +64,9 @@ export function createPostProcess(renderer) {
       uniform float uUnderwater;
       uniform float uUnderwaterDepth;
       uniform float uLightningFlash;
+      uniform float uDofStrength;
+      uniform float uFocusDist;
+      uniform float uLetterbox;
 
       varying vec2 vUv;
 
@@ -104,6 +110,28 @@ export function createPostProcess(renderer) {
 
         vec3 col = texture2D(tColor, uv).rgb;
         vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+
+        // Single-pass lightweight Photo Mode Depth-of-Field (uses existing depth buffer, zero extra targets)
+        if (uDofStrength > 0.005) {
+          float rawD = texture2D(tDepth, uv).r;
+          // Linearize depth for camera near=0.15, far=760.0
+          float zNdc = rawD * 2.0 - 1.0;
+          float linD = (2.0 * 0.15 * 760.0) / max(0.001, 760.0 + 0.15 - zNdc * (760.0 - 0.15));
+          float coc = clamp(abs(linD - uFocusDist) / max(4.0, uFocusDist * 1.15), 0.0, 1.0) * uDofStrength;
+          if (coc > 0.015) {
+            float rad = coc * 4.5;
+            vec3 dofAccum = col;
+            dofAccum += texture2D(tColor, clamp(uv + vec2( rad,  0.0) * texel, 0.001, 0.999)).rgb;
+            dofAccum += texture2D(tColor, clamp(uv + vec2(-rad,  0.0) * texel, 0.001, 0.999)).rgb;
+            dofAccum += texture2D(tColor, clamp(uv + vec2( 0.0,  rad) * texel, 0.001, 0.999)).rgb;
+            dofAccum += texture2D(tColor, clamp(uv + vec2( 0.0, -rad) * texel, 0.001, 0.999)).rgb;
+            dofAccum += texture2D(tColor, clamp(uv + vec2( rad * 0.7,  rad * 0.7) * texel, 0.001, 0.999)).rgb;
+            dofAccum += texture2D(tColor, clamp(uv + vec2(-rad * 0.7,  rad * 0.7) * texel, 0.001, 0.999)).rgb;
+            dofAccum += texture2D(tColor, clamp(uv + vec2( rad * 0.7, -rad * 0.7) * texel, 0.001, 0.999)).rgb;
+            dofAccum += texture2D(tColor, clamp(uv + vec2(-rad * 0.7, -rad * 0.7) * texel, 0.001, 0.999)).rgb;
+            col = mix(col, dofAccum / 9.0, clamp(coc * 1.25, 0.0, 1.0));
+          }
+        }
 
         // 9-tap subtle photographic bloom (only above threshold 1.08)
         vec3 bloom = vec3(0.0);
@@ -167,6 +195,15 @@ export function createPostProcess(renderer) {
 
         float grain = (hash12(vUv * uResolution + fract(uTime * 17.3)) - 0.5) * 0.018;
         col = clamp(col + grain, 0.0, 1.0);
+
+        // Optional 2.39:1 Anamorphic Cinema Letterbox in Photo Mode (baked directly into PNG export!)
+        if (uLetterbox > 0.01) {
+          float curAspect = uResolution.x / max(1.0, uResolution.y);
+          float targetH = min(1.0, curAspect / 2.39);
+          float bar = max(0.06, (1.0 - targetH) * 0.5);
+          float inFrame = step(bar, vUv.y) * step(vUv.y, 1.0 - bar);
+          col *= mix(1.0, inFrame, uLetterbox);
+        }
 
         gl_FragColor = vec4(col, 1.0);
       }

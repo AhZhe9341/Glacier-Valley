@@ -27,7 +27,14 @@ export function createUIControls(appState, handlers) {
   const modeBtn = document.getElementById('btn-mode');
   const boatBtn = document.getElementById('btn-boat');
   const photoBtn = document.getElementById('btn-photo');
+  const shareBtn = document.getElementById('btn-share');
   const actionPrompt = document.getElementById('action-prompt');
+  const toastMsg = document.getElementById('toast-msg');
+  const touchControls = document.getElementById('touch-controls');
+  const joyBase = document.getElementById('joy-base');
+  const joyKnob = document.getElementById('joy-knob');
+  const touchBoatBtn = document.getElementById('touch-boat-btn');
+  const touchJumpBtn = document.getElementById('touch-jump-btn');
   const telemetryFps = document.getElementById('tel-fps');
   const telemetryScale = document.getElementById('tel-scale');
   const telemetryWorker = document.getElementById('tel-worker');
@@ -44,9 +51,120 @@ export function createUIControls(appState, handlers) {
   const fovVal = document.getElementById('fov-val');
   const evSlider = document.getElementById('ev-slider');
   const evVal = document.getElementById('ev-val');
+  const dofSlider = document.getElementById('dof-slider');
+  const dofVal = document.getElementById('dof-val');
+  const focusSlider = document.getElementById('focus-slider');
+  const focusVal = document.getElementById('focus-val');
+  const letterboxBtn = document.getElementById('btn-letterbox');
   const gridToggleBtn = document.getElementById('btn-grid');
+  const sharePhotoBtn = document.getElementById('btn-share-photo');
   const exportBtn = document.getElementById('btn-export');
   const exitPhotoBtn = document.getElementById('btn-exit-photo');
+
+
+  let toastTimer = null;
+  function showToast(msg) {
+    if (!toastMsg) return;
+    toastMsg.textContent = msg;
+    toastMsg.classList.add('visible');
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toastMsg.classList.remove('visible'), 2600);
+  }
+
+  // Mobile / Touch device detection: auto-collapse panel & show translucent virtual joystick
+  const isTouchDevice =
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    window.innerWidth <= 820;
+  if (isTouchDevice) {
+    panelWrap.classList.add('collapsed');
+    touchControls.classList.add('active');
+  }
+
+  let joyPointerId = null;
+  const maxJoyRadius = 38;
+  function updateJoystick(clientX, clientY) {
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxJoyRadius) {
+      dx = (dx / dist) * maxJoyRadius;
+      dy = (dy / dist) * maxJoyRadius;
+    }
+    joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    // Screen up (-dy) -> forward (+mz), screen right (+dx) -> right (+mx)
+    handlers.onVirtualMove(dx / maxJoyRadius, -dy / maxJoyRadius);
+  }
+  function resetJoystick() {
+    joyPointerId = null;
+    joyKnob.style.transform = 'translate(0px, 0px)';
+    handlers.onVirtualMove(0, 0);
+  }
+  joyBase.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    joyPointerId = e.pointerId;
+    if (joyBase.setPointerCapture) joyBase.setPointerCapture(e.pointerId);
+    updateJoystick(e.clientX, e.clientY);
+  });
+  joyBase.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.stopPropagation();
+    updateJoystick(e.clientX, e.clientY);
+  });
+  joyBase.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    resetJoystick();
+  });
+  joyBase.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    resetJoystick();
+  });
+
+  touchBoatBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handlers.onBoatToggle(true);
+    syncTourAndMode();
+  });
+  touchJumpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handlers.onVirtualJump();
+  });
+
+  // Postcard URL sharing (main panel + photo mode)
+  async function handleCopyPostcard() {
+    const copied = await handlers.onCopyPostcard();
+    showToast(copied ? '已复制当前视角明信片链接' : '地址栏已更新为当前视角链接');
+  }
+  shareBtn.addEventListener('click', handleCopyPostcard);
+  sharePhotoBtn.addEventListener('click', handleCopyPostcard);
+
+  // Sync Photo Mode initial DoF / Focus / Letterbox / EV values (supports URL postcard boot!)
+  dofSlider.value = String(appState.dofStrength);
+  dofVal.textContent = `${Math.round(appState.dofStrength * 100)}%`;
+  focusSlider.value = String(Math.round(appState.focusDist));
+  focusVal.textContent = `${Math.round(appState.focusDist)}m`;
+  letterboxBtn.classList.toggle('active', appState.letterbox);
+  const initEvVal = Math.log2(Math.max(0.25, appState.exposure));
+  evSlider.value = initEvVal.toFixed(1);
+  evVal.textContent = `${initEvVal >= 0 ? '+' : ''}${initEvVal.toFixed(1)}`;
+
+  dofSlider.addEventListener('input', () => {
+    const v = parseFloat(dofSlider.value);
+    dofVal.textContent = `${Math.round(v * 100)}%`;
+    handlers.onDofChange(v);
+  });
+  focusSlider.addEventListener('input', () => {
+    const v = parseFloat(focusSlider.value);
+    focusVal.textContent = `${Math.round(v)}m`;
+    handlers.onFocusDistChange(v);
+  });
+  letterboxBtn.addEventListener('click', () => {
+    appState.letterbox = !appState.letterbox;
+    letterboxBtn.classList.toggle('active', appState.letterbox);
+    handlers.onLetterboxToggle(appState.letterbox);
+  });
 
   // Collapse toggle
   panelHeader.addEventListener('click', () => {
@@ -204,6 +322,8 @@ export function createUIControls(appState, handlers) {
     const inBoat = appState.cameraMode === 'boat';
     boatBtn.classList.toggle('active', inBoat);
     boatBtn.textContent = inBoat ? '离船登岸 (F)' : '登舟泛湖 (F)';
+    touchBoatBtn.classList.toggle('active', inBoat);
+    touchBoatBtn.textContent = inBoat ? '离船' : '登舟';
   }
 
   tourBtn.addEventListener('click', () => {

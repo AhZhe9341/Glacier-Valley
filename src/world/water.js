@@ -42,6 +42,7 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     uCloudCover: { value: 0.34 },
     uCloudDarkness: { value: 0.0 },
     uSunDir: { value: new THREE.Vector3(0.4, 0.5, -0.6).normalize() },
+    uMoonDir: { value: new THREE.Vector3(-0.4, 0.4, 0.6).normalize() },
     uSunColor: { value: new THREE.Color(1.0, 0.92, 0.8) },
     uSkyHorizon: { value: new THREE.Color(0.60, 0.72, 0.82) },
     uSkyZenith: { value: new THREE.Color(0.16, 0.34, 0.58) },
@@ -50,6 +51,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     uNightFactor: { value: 0.0 },
     uLanternPos: { value: new THREE.Vector3(15.34, 2.04, 36.1) },
     uLanternIntensity: { value: 0.0 },
+    uCabinPos: { value: new THREE.Vector3(-9.5, 5.2, -59.5) },
+    uCabinGlow: { value: 0.0 },
     uAuroraGlow: { value: 0.0 },
     uSeasonWinter: { value: 0.0 },
     uRipples: { value: ripples },
@@ -92,6 +95,7 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
       uniform float uCloudCover;
       uniform float uCloudDarkness;
       uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
       uniform vec3 uSunColor;
       uniform vec3 uSkyHorizon;
       uniform vec3 uSkyZenith;
@@ -100,6 +104,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
       uniform float uNightFactor;
       uniform vec3 uLanternPos;
       uniform float uLanternIntensity;
+      uniform vec3 uCabinPos;
+      uniform float uCabinGlow;
       uniform float uAuroraGlow;
       uniform float uSeasonWinter;
       uniform vec4 uRipples[${MAX_RIPPLES}];
@@ -224,6 +230,16 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
         float specWide = pow(max(0.0, NdotH), 28.0) * 0.28;
         col += uSunColor * (specTight + specWide) * dayLit;
 
+        // Silvery moonlight glitter ribbon across calm glacier lake on clear nights
+        float moonLit = smoothstep(0.03, 0.24, uMoonDir.y) * uNightFactor * (1.0 - uCloudDarkness * 0.78) * cloudShadow;
+        if (moonLit > 0.01 && gl_FrontFacing) {
+          vec3 HM = normalize(normalize(uMoonDir) + V);
+          float mDotH = max(dot(N, HM), 0.0);
+          float moonTight = pow(max(0.0, mDotH), mix(240.0, 48.0, localRough)) * (0.95 - localRough * 0.45);
+          float moonWide = pow(max(0.0, mDotH), 20.0) * 0.14;
+          col += vec3(0.68, 0.80, 0.96) * (moonTight + moonWide) * moonLit;
+        }
+
         // Warm wave-stretched brass hurricane lantern reflection column across the lake at dusk/night
         if (uLanternIntensity > 0.01 && gl_FrontFacing) {
           vec3 toLantern = uLanternPos - vWorldPos;
@@ -238,6 +254,19 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
           col += vec3(1.0, 0.54, 0.16) * (specL * 2.8 + glowL) * atten * uLanternIntensity;
         }
 
+        // Distant warm amber reflection shimmer from the North-Shore Nordic Refuge Cabin windows
+        if (uCabinGlow > 0.01 && gl_FrontFacing) {
+          vec3 toCab = uCabinPos - vWorldPos;
+          float cDist = length(toCab);
+          vec3 LC = toCab / max(0.05, cDist);
+          vec3 HC = normalize(LC + V);
+          vec3 NcolC = normalize(vec3(N.x * 1.5, 1.0, N.z * 0.68));
+          float specC = pow(max(0.0, dot(NcolC, HC)), mix(110.0, 26.0, localRough));
+          float glowC = pow(max(0.0, dot(N, HC)), 12.0) * 0.14;
+          float attenC = 1.0 / (1.0 + cDist * cDist * 0.0014);
+          col += vec3(1.0, 0.62, 0.22) * (specC * 2.2 + glowC) * attenC * uCabinGlow;
+        }
+
         // Restrained organic shoreline foam & stream-inlet foam
         float shoreNoise = cNoise(vWorldPos.xz * 1.4 + vec2(uTime * 0.35, -uTime * 0.25));
         float shoreWave = sin(depth * 14.0 - uTime * 2.6 + shoreNoise * 4.0) * 0.5 + 0.5;
@@ -246,13 +275,26 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
         vec3 foamCol = mix(vec3(0.84, 0.89, 0.92), uSunColor * 0.95, 0.25) * (0.28 + 0.72 * (1.0 - uNightFactor * 0.82)) * (0.65 + 0.35 * cloudShadow);
         col = mix(col, foamCol, totalFoam);
 
+        // Translucent Winter Shoreline Rim Ice / Frost Shelf along shallow glacial water edges
+        float iceMask = 0.0;
+        if (uSeasonWinter > 0.05 && gl_FrontFacing) {
+          float iceNoise = cFbm(vWorldPos.xz * 0.18 + vec2(3.1, -1.7));
+          float iceCrack = cNoise(vWorldPos.xz * 1.65);
+          float iceEdge = 0.75 + iceNoise * 1.15;
+          iceMask = (1.0 - smoothstep(iceEdge * 0.55, iceEdge, depth)) * smoothstep(0.18, 0.72, uSeasonWinter);
+          vec3 iceBase = mix(vec3(0.62, 0.76, 0.86), vec3(0.88, 0.93, 0.97), smoothstep(0.3, 0.82, iceCrack));
+          iceBase *= (0.26 + 0.74 * (1.0 - uNightFactor * 0.78)) * (0.65 + 0.35 * cloudShadow);
+          float iceSheen = pow(max(0.0, NdotH), 64.0) * 0.85 * dayLit;
+          col = mix(col, iceBase + uSunColor * iceSheen, iceMask * 0.82);
+        }
+
         // Atmospheric distance fog
         float fogAmt = clamp(1.0 - exp(-pow(max(0.0, dist * uFogDensity * 0.95), 1.38)), 0.0, 0.94);
         col = mix(col, uFogColor, fogAmt);
 
         // Soft shoreline alpha feathering (prevents hard intersection seam)
         float alpha = gl_FrontFacing ? smoothstep(0.01, 0.36, depth) : 0.76;
-        alpha = clamp(max(alpha, totalFoam * 0.85), 0.0, 0.985);
+        alpha = clamp(max(max(alpha, totalFoam * 0.85), iceMask * 0.92), 0.0, 0.985);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -274,9 +316,13 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     reflectionRT.setSize(rw, rh);
   }
 
-  // Render half-res mirrored scene with oblique near-plane clipping
-  function renderReflection(mainCamera, hideList = []) {
+  let reflFrameCounter = 0;
+
+  // Render half-res mirrored scene with oblique near-plane clipping (supports alternate-frame skip on low tier)
+  function renderReflection(mainCamera, hideList = [], skipFrames = 1) {
     if (mainCamera.position.y <= WORLD.WATER_LEVEL + 0.05) return;
+    reflFrameCounter++;
+    if (skipFrames > 1 && (reflFrameCounter % skipFrames) !== 0) return;
 
     reflectCam.copy(mainCamera);
     reflectCam.position.y = 2 * WORLD.WATER_LEVEL - mainCamera.position.y;
@@ -335,12 +381,13 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     }
   }
 
-  function update(elapsed, skyState, weatherState, lanternState, seasonState = null) {
+  function update(elapsed, skyState, weatherState, lanternState, seasonState = null, cabinState = null) {
     uniforms.uTime.value = elapsed;
     uniforms.uWindSpeed.value = weatherState.effectiveWind;
     uniforms.uCloudCover.value = weatherState.cloudCover;
     uniforms.uCloudDarkness.value = weatherState.cloudDarkness;
     uniforms.uSunDir.value.copy(skyState.sunDir);
+    uniforms.uMoonDir.value.copy(skyState.moonDir);
     uniforms.uSunColor.value.copy(skyState.sunColor);
     uniforms.uSkyHorizon.value.copy(skyState.horizonColor);
     uniforms.uSkyZenith.value.copy(skyState.zenithColor);
@@ -350,6 +397,10 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     if (lanternState) {
       uniforms.uLanternPos.value.copy(lanternState.pos);
       uniforms.uLanternIntensity.value = lanternState.intensity;
+    }
+    if (cabinState) {
+      uniforms.uCabinPos.value.copy(cabinState.windowPos);
+      uniforms.uCabinGlow.value = cabinState.glow;
     }
     uniforms.uAuroraGlow.value = skyState.auroraStrength || 0.0;
     uniforms.uSeasonWinter.value = seasonState ? seasonState.winter : 0.0;

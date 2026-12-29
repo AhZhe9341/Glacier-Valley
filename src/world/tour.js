@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, PIER, LANDMARKS, TOUR_CONTROL_POINTS, VIEWPOINTS } from '../config.js';
+import { WORLD, PIER, CABIN, LANDMARKS, TOUR_CONTROL_POINTS, VIEWPOINTS } from '../config.js';
 
 export function createTourController(camera, domElement, { getHeight, getSlope, getWalkableDeckHeight, boatControl, resetBoatToPier, audio, water }) {
   const state = {
@@ -32,7 +32,11 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   const tourCurve = new THREE.CatmullRomCurve3(tourPts, true, 'catmullrom', 0.45);
 
   const keys = new Set();
+  let virtualMoveX = 0;
+  let virtualMoveZ = 0;
+  let virtualJumpQueued = false;
   let dragging = false;
+  let activePointerId = null;
   let lastX = 0;
   let lastY = 0;
   let dragDistance = 0;
@@ -160,6 +164,54 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
     return false;
   }
 
+
+  function setVirtualMove(mx, mz) {
+    virtualMoveX = THREE.MathUtils.clamp(mx, -1, 1);
+    virtualMoveZ = THREE.MathUtils.clamp(mz, -1, 1);
+    if ((Math.abs(virtualMoveX) > 0.08 || Math.abs(virtualMoveZ) > 0.08) && state.autoTour) {
+      state.autoTour = false;
+    }
+  }
+
+  function triggerJump() {
+    audio.unlock();
+    virtualJumpQueued = true;
+  }
+
+  function applyCameraPose({ x, y, z, yaw, pitch, mode } = {}) {
+    state.autoTour = false;
+    if (mode === 'boat' && boatControl) {
+      boatControl.boarded = true;
+      boatControl.moored = false;
+      if (Number.isFinite(x) && Number.isFinite(z)) {
+        boatControl.x = THREE.MathUtils.clamp(x, -(WORLD.HALF_SIZE - 24), WORLD.HALF_SIZE - 24);
+        boatControl.z = THREE.MathUtils.clamp(z, -(WORLD.HALF_SIZE - 24), WORLD.HALF_SIZE - 24);
+      }
+      if (Number.isFinite(yaw)) boatControl.yaw = yaw;
+      state.mode = 'boat';
+    } else {
+      if (boatControl) {
+        boatControl.boarded = false;
+        boatControl.speed = 0;
+        boatControl.steer = 0;
+      }
+      state.mode = mode === 'fly' ? 'fly' : 'walk';
+    }
+    const lim = WORLD.HALF_SIZE - 16;
+    if (Number.isFinite(x)) state.pos.x = THREE.MathUtils.clamp(x, -lim, lim);
+    if (Number.isFinite(z)) state.pos.z = THREE.MathUtils.clamp(z, -lim, lim);
+    if (Number.isFinite(y)) {
+      state.pos.y = THREE.MathUtils.clamp(y, -10, 145);
+    } else if (state.mode === 'walk') {
+      const deckY = getWalkableDeckHeight(state.pos.x, state.pos.z);
+      const gy = deckY !== null ? deckY : Math.max(WORLD.WATER_LEVEL - 0.65, getHeight(state.pos.x, state.pos.z));
+      state.pos.y = gy + 1.68;
+    }
+    if (Number.isFinite(yaw)) state.yaw = yaw;
+    if (Number.isFinite(pitch)) state.pitch = THREE.MathUtils.clamp(pitch, -1.35, 1.35);
+    state.velY = 0;
+  }
+
   function teleportTo(viewpointId) {
     const vp = VIEWPOINTS.find((v) => v.id === viewpointId);
     if (!vp) return;
@@ -221,8 +273,10 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
 
   // Pointer drag look + click lake for ripples
   domElement.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointerId !== null) return;
     audio.unlock();
+    activePointerId = e.pointerId;
     dragging = true;
     lastX = e.clientX;
     lastY = e.clientY;
@@ -230,20 +284,21 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   });
 
   window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!dragging || e.pointerId !== activePointerId) return;
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
     lastY = e.clientY;
     dragDistance += Math.abs(dx) + Math.abs(dy);
-    const sens = state.photoMode ? 0.0024 : 0.0032;
+    const sens = state.photoMode ? 0.0024 : (e.pointerType === 'touch' ? 0.0046 : 0.0032);
     state.yaw -= dx * sens;
     state.pitch = THREE.MathUtils.clamp(state.pitch - dy * sens, -1.35, 1.35);
   });
 
-  window.addEventListener('pointerup', (e) => {
-    if (!dragging) return;
+  const endLookPointer = (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
     dragging = false;
+    activePointerId = null;
     if (dragDistance < 6 && water && water.waterMesh) {
       const rect = domElement.getBoundingClientRect();
       ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -255,7 +310,9 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
         water.addRipple(pt.x, pt.z, 0.92);
       }
     }
-  });
+  };
+  window.addEventListener('pointerup', endLookPointer);
+  window.addEventListener('pointercancel', endLookPointer);
 
   // Mouse wheel: zoom FOV in photo mode, or adjust altitude smoothly in fly mode
   domElement.addEventListener(
@@ -331,12 +388,14 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
       }
     } else if (state.mode === 'boat' && boatControl) {
       // First-person wooden alpine rowboat physics & rowing strokes
-      const thrustInput =
+      const kbThrust =
         (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
         (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-      const steerInput =
+      const kbSteer =
         (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) -
         (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+      const thrustInput = THREE.MathUtils.clamp(kbThrust + virtualMoveZ, -1, 1);
+      const steerInput = THREE.MathUtils.clamp(kbSteer - virtualMoveX, -1, 1);
 
       const maxSpeed = isShift ? 6.4 : 4.1;
       const accel = isShift ? 6.8 : 4.6;
@@ -433,8 +492,11 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
       if (keys.has('KeyS') || keys.has('ArrowDown')) moveVec.sub(forward);
       if (keys.has('KeyD') || keys.has('ArrowRight')) moveVec.add(right);
       if (keys.has('KeyA') || keys.has('ArrowLeft')) moveVec.sub(right);
-      if (keys.has('KeyE') || keys.has('Space')) moveVec.y += 1;
+      if (Math.abs(virtualMoveZ) > 0.04) moveVec.addScaledVector(forward, virtualMoveZ);
+      if (Math.abs(virtualMoveX) > 0.04) moveVec.addScaledVector(right, virtualMoveX);
+      if (keys.has('KeyE') || keys.has('Space') || virtualJumpQueued) moveVec.y += 1;
       if (keys.has('KeyQ') || keys.has('ControlLeft')) moveVec.y -= 1;
+      virtualJumpQueued = false;
 
       if (moveVec.lengthSq() > 0) {
         moveVec.normalize().multiplyScalar(speed * dt);
@@ -456,6 +518,8 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
       if (keys.has('KeyS') || keys.has('ArrowDown')) moveVec.sub(forward);
       if (keys.has('KeyD') || keys.has('ArrowRight')) moveVec.add(right);
       if (keys.has('KeyA') || keys.has('ArrowLeft')) moveVec.sub(right);
+      if (Math.abs(virtualMoveZ) > 0.04) moveVec.addScaledVector(forward, virtualMoveZ);
+      if (Math.abs(virtualMoveX) > 0.04) moveVec.addScaledVector(right, virtualMoveX);
 
       const curTerrainH = getHeight(state.pos.x, state.pos.z);
       const curDeckY = getWalkableDeckHeight(state.pos.x, state.pos.z);
@@ -475,7 +539,8 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
         // Steep cliff resistance & deep-water wading limit (unless walking on wooden pier!)
         const tooSteep = nextDeck === null && nextSlope > 0.92 && nextH > curTerrainH;
         const tooDeep = nextDeck === null && nextH < WORLD.WATER_LEVEL - 1.15;
-        if (!tooSteep && !tooDeep) {
+        const insideCabin = Math.hypot(nx - CABIN.x, nz - CABIN.z) < 3.55;
+        if (!tooSteep && !tooDeep && !insideCabin) {
           movedDist = Math.hypot(nx - state.pos.x, nz - state.pos.z);
           state.pos.x = nx;
           state.pos.z = nz;
@@ -488,10 +553,11 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
       state.onPier = finalDeck !== null;
 
       // Jump & gravity
-      if (keys.has('Space') && state.onGround) {
+      if ((keys.has('Space') || virtualJumpQueued) && state.onGround) {
         state.velY = 5.4;
         state.onGround = false;
       }
+      virtualJumpQueued = false;
       state.velY -= 15.2 * dt;
       state.pos.y += state.velY * dt;
 
@@ -598,6 +664,9 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
     toggleBoat,
     boardBoat,
     disembarkBoat,
+    setVirtualMove,
+    triggerJump,
+    applyCameraPose,
     update,
   };
 }

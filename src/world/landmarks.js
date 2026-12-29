@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PIER, CAIRN_SPOTS, WORLD } from '../config.js';
+import { PIER, CABIN, CAIRN_SPOTS, WORLD } from '../config.js';
 
 function applyBottomAO(geo, yMin, yMax, minAO = 0.35) {
   const pos = geo.attributes.position;
@@ -299,6 +299,138 @@ function buildSignPlaqueGeo(width = 1.48, height = 0.74, depth = 0.07) {
   return geo;
 }
 
+
+// Batched Nordic Timber Refuge Cabin (stone plinth + chimney, interlocked log walls/porch, pitched snow roof, glowing windows)
+function buildNordicCabinGeos() {
+  const stoneParts = [];
+  const logParts = [];
+  const roofParts = [];
+  const windowParts = [];
+
+  // 1. Heavy stone plinth foundation (extends 2.3m below floor so cabin sits grounded on lakeshore slope) + Stone Chimney
+  const plinth = new THREE.BoxGeometry(5.7, 2.35, 5.2);
+  applyBottomAO(plinth, -1.175, 1.175, 0.28);
+  plinth.translate(0, -1.15, 0.25);
+  stoneParts.push(plinth);
+
+  const chimney = new THREE.BoxGeometry(0.86, 5.1, 0.86);
+  applyBottomAO(chimney, -2.55, 2.55, 0.45);
+  chimney.translate(1.55, 2.75, -1.15);
+  stoneParts.push(chimney);
+
+  const chimneyCap = new THREE.BoxGeometry(1.06, 0.14, 1.06);
+  applyBottomAO(chimneyCap, -0.07, 0.07, 0.65);
+  chimneyCap.translate(1.55, 5.32, -1.15);
+  stoneParts.push(chimneyCap);
+
+  // 2. Interlocked timber walls (main cabin body + gable triangles via ExtrudeGeometry + porch deck, columns & steps)
+  const wallBox = new THREE.BoxGeometry(5.1, 2.55, 4.1);
+  applyBottomAO(wallBox, -1.275, 1.275, 0.48);
+  wallBox.translate(0, 1.28, -0.35);
+  logParts.push(wallBox);
+
+  // Protruding corner log notches (authentic Nordic saddle-notch cabin corners)
+  for (let row = 0; row < 6; row++) {
+    const ly = 0.22 + row * 0.41;
+    for (const sx of [-2.58, 2.58]) {
+      for (const sz of [-2.35, 1.65]) {
+        const endX = new THREE.CylinderGeometry(0.11, 0.11, 0.56, 7);
+        endX.rotateZ(Math.PI / 2);
+        applyBottomAO(endX, -0.11, 0.11, 0.55);
+        endX.translate(sx + Math.sign(sx) * 0.12, ly, sz);
+        logParts.push(endX);
+
+        const endZ = new THREE.CylinderGeometry(0.11, 0.11, 0.56, 7);
+        endZ.rotateX(Math.PI / 2);
+        applyBottomAO(endZ, -0.11, 0.11, 0.55);
+        endZ.translate(sx, ly, sz + Math.sign(sz) * 0.12);
+        logParts.push(endZ);
+      }
+    }
+  }
+
+  // Front & back triangular timber gables (ExtrudeGeometry)
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-2.55, 0);
+  gableShape.lineTo(2.55, 0);
+  gableShape.lineTo(0, 1.92);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 4.1, bevelEnabled: false });
+  gableGeo.translate(0, 2.55, -2.40);
+  applyBottomAO(gableGeo, 2.55, 4.47, 0.72);
+  logParts.push(gableGeo);
+
+  // Covered front porch deck + 2 front porch timber posts + entrance door + 3 steps toward lake (+Z)
+  const porchDeck = new THREE.BoxGeometry(5.5, 0.18, 1.65);
+  applyBottomAO(porchDeck, -0.09, 0.09, 0.55);
+  porchDeck.translate(0, 0.02, 2.48);
+  logParts.push(porchDeck);
+
+  for (const px of [-2.35, 2.35]) {
+    const col = new THREE.CylinderGeometry(0.10, 0.11, 2.48, 8);
+    applyBottomAO(col, -1.24, 1.24, 0.42);
+    col.translate(px, 1.32, 3.12);
+    logParts.push(col);
+  }
+  const door = new THREE.BoxGeometry(0.96, 1.92, 0.12);
+  applyBottomAO(door, -0.96, 0.96, 0.45);
+  door.translate(-0.78, 1.02, 1.72);
+  logParts.push(door);
+
+  for (let s = 0; s < 3; s++) {
+    const step = new THREE.BoxGeometry(1.75, 0.16, 0.42);
+    applyBottomAO(step, -0.08, 0.08, 0.45);
+    step.translate(-0.78, -0.22 - s * 0.28, 3.45 + s * 0.42);
+    logParts.push(step);
+  }
+
+  // 3. Steep Nordic pitched gable roof overhang (ExtrudeGeometry) covering cabin & front porch
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-3.45, -0.34);
+  roofShape.lineTo(0.0, 2.28);
+  roofShape.lineTo(3.45, -0.34);
+  roofShape.lineTo(3.26, -0.56);
+  roofShape.lineTo(0.0, 1.92);
+  roofShape.lineTo(-3.26, -0.56);
+  roofShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, {
+    depth: 6.45,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.03,
+    bevelSegments: 1,
+  });
+  roofGeo.translate(0, 2.48, -2.92);
+  applyBottomAO(roofGeo, 1.9, 4.8, 0.62);
+  roofParts.push(roofGeo);
+
+  // 4. Multi-pane glowing windows (front lake-facing window, west side window, east side window, upper gable attic pane)
+  const frontWin = new THREE.PlaneGeometry(1.18, 1.02);
+  frontWin.translate(1.02, 1.44, 1.74);
+  windowParts.push(frontWin);
+
+  const atticWin = new THREE.PlaneGeometry(0.76, 0.68);
+  atticWin.translate(0.0, 3.30, 1.74);
+  windowParts.push(atticWin);
+
+  const eastWin = new THREE.PlaneGeometry(1.06, 0.94);
+  eastWin.rotateY(Math.PI / 2);
+  eastWin.translate(2.58, 1.44, -0.35);
+  windowParts.push(eastWin);
+
+  const westWin = new THREE.PlaneGeometry(1.06, 0.94);
+  westWin.rotateY(-Math.PI / 2);
+  westWin.translate(-2.58, 1.44, -0.35);
+  windowParts.push(westWin);
+
+  return {
+    stoneGeo: mergeBatch(stoneParts),
+    logGeo: mergeBatch(logParts),
+    roofGeo: mergeBatch(roofParts),
+    windowGeo: mergeBatch(windowParts),
+  };
+}
+
 export function createLandmarksSystem(scene, payload, textures, getHeight) {
   const group = new THREE.Group();
   scene.add(group);
@@ -307,6 +439,7 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     uWetness: { value: 0.0 },
     uFogColor: { value: new THREE.Color(0.60, 0.70, 0.78) },
     uFogDensity: { value: 0.0021 },
+    uSnowCover: { value: 0.0 },
   };
 
   function enhancePropMaterial(mat) {
@@ -741,6 +874,184 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     group.add(logsMesh);
   }
 
+
+  // 8. Opposite-Shore Nordic Timber Refuge Cabin + GPU Chimney Smoke Plume (Slice 6B)
+  const cabinGroup = new THREE.Group();
+  cabinGroup.position.set(CABIN.x, CABIN.floorY, CABIN.z);
+  cabinGroup.rotation.y = CABIN.yaw;
+  group.add(cabinGroup);
+
+  const cabinLogMat = new THREE.MeshStandardMaterial({
+    map: textures.cabinLogTex,
+    roughness: 0.90,
+    metalness: 0.02,
+    vertexColors: true,
+  });
+  enhancePropMaterial(cabinLogMat);
+
+  const cabinRoofMat = new THREE.MeshStandardMaterial({
+    map: textures.woodTex,
+    color: 0x4b4640,
+    roughness: 0.88,
+    metalness: 0.03,
+    vertexColors: true,
+  });
+  // Roof snow dusting synced with winter/snow weather
+  cabinRoofMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRWorldPos;\nvarying vec3 vRWorldN;`)
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vRWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vRWorldN = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uWetness;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        uniform float uSnowCover;
+        varying vec3 vRWorldPos;
+        varying vec3 vRWorldN;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float roofSnow = smoothstep(0.32, 0.72, normalize(vRWorldN).y) * uSnowCover;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 0.98), roofSnow * 0.92);
+        diffuseColor.rgb *= mix(1.0, 0.65, uWetness * (1.0 - roofSnow));`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        float rDist = length(cameraPosition - vRWorldPos);
+        float rFog = clamp(1.0 - exp(-pow(max(0.0, rDist * uFogDensity), 1.38)), 0.0, 0.94);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, rFog);
+        #include <dithering_fragment>`
+      );
+  };
+
+  const cabinWindowMat = new THREE.MeshStandardMaterial({
+    map: textures.cabinWindowTex,
+    emissive: new THREE.Color(0xff9c38),
+    emissiveMap: textures.cabinWindowTex,
+    emissiveIntensity: 0.25,
+    roughness: 0.24,
+    metalness: 0.05,
+  });
+
+  const { stoneGeo: cabStoneGeo, logGeo: cabLogGeo, roofGeo: cabRoofGeo, windowGeo: cabWinGeo } = buildNordicCabinGeos();
+  const cabStoneMesh = new THREE.Mesh(cabStoneGeo, cairnMat);
+  cabStoneMesh.castShadow = true;
+  cabStoneMesh.receiveShadow = true;
+  const cabLogMesh = new THREE.Mesh(cabLogGeo, cabinLogMat);
+  cabLogMesh.castShadow = true;
+  cabLogMesh.receiveShadow = true;
+  const cabRoofMesh = new THREE.Mesh(cabRoofGeo, cabinRoofMat);
+  cabRoofMesh.castShadow = true;
+  cabRoofMesh.receiveShadow = true;
+  const cabWinMesh = new THREE.Mesh(cabWinGeo, cabinWindowMat);
+  cabinGroup.add(cabStoneMesh, cabLogMesh, cabRoofMesh, cabWinMesh);
+
+  const cabinLight = new THREE.PointLight(0xff9f40, 0.0, 26, 1.5);
+  cabinLight.position.set(0.5, 1.8, 2.6);
+  cabinGroup.add(cabinLight);
+
+  // World positions for chimney smoke, hearth HRTF audio, and lake window reflection
+  const cosCab = Math.cos(CABIN.yaw);
+  const sinCab = Math.sin(CABIN.yaw);
+  const chimneyWorldPos = new THREE.Vector3(
+    CABIN.x + 1.55 * cosCab - 1.15 * sinCab,
+    CABIN.floorY + 5.42,
+    CABIN.z - 1.55 * sinCab - 1.15 * cosCab
+  );
+  const cabinWindowWorldPos = new THREE.Vector3(
+    CABIN.x + 1.0 * cosCab + 2.0 * sinCab,
+    CABIN.floorY + 1.55,
+    CABIN.z - 1.0 * sinCab + 2.0 * cosCab
+  );
+  const cabinHearthPos = new THREE.Vector3(CABIN.x, CABIN.floorY + 1.2, CABIN.z);
+
+  // GPU-animated wispy chimney smoke plume (24 billboard puffs, 1 draw call, zero per-frame JS allocs)
+  const SMOKE_COUNT = 24;
+  const smokePlane = new THREE.PlaneGeometry(1, 1);
+  const smokeUniforms = {
+    uTex: { value: textures.smokeTex },
+    uTime: { value: 0 },
+    uWind: { value: 0.45 },
+    uOrigin: { value: chimneyWorldPos },
+    uColor: { value: new THREE.Color(0.84, 0.88, 0.92) },
+    uOpacity: { value: 0.65 },
+  };
+  const smokeMat = new THREE.ShaderMaterial({
+    uniforms: smokeUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      uniform float uTime;
+      uniform float uWind;
+      uniform vec3 uOrigin;
+      varying vec2 vUv;
+      varying float vLife;
+      void main() {
+        vUv = uv;
+        float life = fract(uTime * 0.085 + aSeed);
+        vLife = life;
+        // Buoyant rise + wind drift + gentle helical curl
+        float rise = life * 16.5;
+        float drift = (life * life) * (3.2 + uWind * 13.5);
+        vec3 center = uOrigin + vec3(
+          drift + sin(uTime * 0.7 + aSeed * 18.0) * life * 1.4,
+          rise,
+          drift * 0.34 + cos(uTime * 0.55 + aSeed * 14.0) * life * 1.1
+        );
+        float sz = 0.75 + life * 4.2;
+        vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec3 wp = center + right * position.x * sz + up * position.y * sz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision mediump float;
+      uniform sampler2D uTex;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying float vLife;
+      void main() {
+        float texA = texture2D(uTex, vUv).a;
+        float env = smoothstep(0.0, 0.14, vLife) * (1.0 - smoothstep(0.45, 1.0, vLife));
+        float a = texA * env * uOpacity;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+  });
+  const smokeSeeds = new Float32Array(SMOKE_COUNT);
+  for (let i = 0; i < SMOKE_COUNT; i++) smokeSeeds[i] = i / SMOKE_COUNT;
+  const smokeInstGeo = new THREE.InstancedBufferGeometry();
+  smokeInstGeo.index = smokePlane.index;
+  smokeInstGeo.attributes.position = smokePlane.attributes.position;
+  smokeInstGeo.attributes.uv = smokePlane.attributes.uv;
+  smokeInstGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(smokeSeeds, 1));
+  const smokeMesh = new THREE.Mesh(smokeInstGeo, smokeMat);
+  smokeMesh.frustumCulled = false;
+  smokeMesh.renderOrder = 5;
+  scene.add(smokeMesh);
+
+  const cabinState = {
+    windowPos: cabinWindowWorldPos,
+    hearthPos: cabinHearthPos,
+    glow: 0.0,
+  };
+
   function getWalkableDeckHeight(x, z) {
     const margin = 0.18;
     if (Math.abs(x - PIER.x) > halfW - margin) return null;
@@ -752,7 +1063,7 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     return null;
   }
 
-  function update(elapsed, skyState, weatherState) {
+  function update(dt, elapsed, skyState, weatherState, seasonState = null) {
     sharedUniforms.uWetness.value = weatherState.wetness;
     sharedUniforms.uFogColor.value.copy(skyState.fogColor);
     sharedUniforms.uFogDensity.value = 0.0021 * weatherState.fogMult;
@@ -779,7 +1090,8 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
 
     // Smoothly deploy oars outward when boarded, tuck neatly inside hull when unmanned
     const targetDeploy = boatControl.boarded ? 1.0 : 0.0;
-    boatControl.deployBlend += (targetDeploy - boatControl.deployBlend) * 0.12;
+    const deployRate = 1.0 - Math.exp(-7.5 * Math.min(0.05, Math.max(0.001, dt)));
+    boatControl.deployBlend += (targetDeploy - boatControl.deployBlend) * deployRate;
     const d = boatControl.deployBlend;
 
     // Rhythmic rowing sweep (left/right differential when turning)
@@ -830,7 +1142,23 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     haloSprite.scale.set(haloSize, haloSize, 1.0);
 
     lanternState.intensity = lit;
-    return lanternState;
+
+    // Update Nordic Cabin snow roof, hearth window glow & GPU chimney smoke
+    const winterAmt = seasonState ? seasonState.winter : 0.0;
+    const weatherSnow = weatherState.snowLineDrop > 4.0 ? Math.min(1.0, weatherState.snowLineDrop / 17.5) : 0.0;
+    sharedUniforms.uSnowCover.value = Math.min(1.0, Math.max(winterAmt * 0.95, weatherSnow * 0.72));
+
+    const cabGlow = Math.max(0.18, darkMask * 1.15) * (0.94 + Math.sin(elapsed * 7.8 + 0.7) * 0.06);
+    cabinWindowMat.emissiveIntensity = cabGlow * 2.4;
+    cabinLight.intensity = darkMask * 3.4 * (0.94 + Math.sin(elapsed * 8.4) * 0.06);
+    cabinState.glow = darkMask * (0.92 + Math.sin(elapsed * 7.8) * 0.08);
+
+    smokeUniforms.uTime.value = elapsed;
+    smokeUniforms.uWind.value = wind;
+    smokeUniforms.uColor.value.copy(skyState.fogColor).lerp(skyState.sunColor, 0.16);
+    smokeUniforms.uOpacity.value = 0.62 * (1.0 - skyState.nightFactor * 0.45);
+
+    return { lanternState, cabinState };
   }
 
   function resetBoatToPier() {
@@ -846,6 +1174,8 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
   return {
     group,
     lanternState,
+    cabinState,
+    smokeMesh,
     boatControl,
     resetBoatToPier,
     getWalkableDeckHeight,

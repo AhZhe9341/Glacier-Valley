@@ -16,6 +16,16 @@ export const PIER = {
   width: 3.0,
 };
 
+export const CABIN = {
+  x: -9.5,
+  z: -62.0,
+  yaw: 0.16,
+  floorY: 4.10,
+  halfW: 3.1,
+  halfD: 2.6,
+  clearRadius: 8.2,
+};
+
 export const WEATHER_PRESETS = {
   clear: {
     id: 'clear',
@@ -93,6 +103,13 @@ export const VIEWPOINTS = [
     pitch: -0.04,
   },
   {
+    id: 'cabin',
+    label: '北岸木屋',
+    pos: [-1.8, 3.5, -55.0],
+    yaw: 0.88,
+    pitch: 0.02,
+  },
+  {
     id: 'stream',
     label: '冰川溪口',
     pos: [-65.5, 5.2, -55.5],
@@ -113,6 +130,13 @@ export const VIEWPOINTS = [
     yaw: -1.18,
     pitch: -0.04,
   },
+  {
+    id: 'north_ridge',
+    label: '北岭雪坡',
+    pos: [22.0, 36.4, -96.0],
+    yaw: -3.02,
+    pitch: -0.22,
+  },
 ];
 
 export const LANDMARKS = [
@@ -126,6 +150,18 @@ export const LANDMARKS = [
       day: '清冽冰川水透出湖底卵石，北峰倒影在微风里碎开。',
       dusk: '斜阳拉长了木桩的倒影，整座雪谷沉入琥珀余晖。',
       night: '银河静悬在北岭之上，湖面只剩微弱的星辉与拍岸轻响。',
+    },
+  },
+  {
+    id: 'cabin',
+    name: '北岸北欧原木避难所 · 1,684m',
+    pos: [-9.5, -62.0],
+    radius: 17.5,
+    captions: {
+      dawn: '石烟囱升起细长白烟，晨雾在木屋檐前缓缓散开。',
+      day: '原木小屋静倚在北峰脚下，门前碎石滩正好停靠小舟。',
+      dusk: '暖黄窗灯刚亮起来，屋内壁炉松木噼啪作响。',
+      night: '极光与星辉洒满坡顶，窗格暖光隔湖映向南岸栈道。',
     },
   },
   {
@@ -196,6 +232,7 @@ export const QUALITY_TIERS = {
     label: '低',
     maxPixelRatio: 1.0,
     reflectionScale: 0.28,
+    reflSkipFrames: 2,
     hmShadowSteps: 6,
     godRaySteps: 10,
     minGovScale: 0.65,
@@ -205,6 +242,7 @@ export const QUALITY_TIERS = {
     label: '中',
     maxPixelRatio: 1.5,
     reflectionScale: 0.38,
+    reflSkipFrames: 1,
     hmShadowSteps: 10,
     godRaySteps: 14,
     minGovScale: 0.72,
@@ -214,6 +252,7 @@ export const QUALITY_TIERS = {
     label: '高',
     maxPixelRatio: 2.0,
     reflectionScale: 0.45,
+    reflSkipFrames: 1,
     hmShadowSteps: 14,
     godRaySteps: 18,
     minGovScale: 0.78,

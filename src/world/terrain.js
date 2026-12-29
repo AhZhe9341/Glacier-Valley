@@ -291,6 +291,21 @@ export function createTerrainSystem(scene, payload) {
         reflectedLight.directSpecular *= macroShadow;
         // Subtle sky bounce fill inside deep ridge shadows so shadows stay photographic, never crushed black
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uSkyColor * (1.0 - hmShadow) * 0.10 * (1.0 - uNightFactor * 0.85);
+
+        // View-dependent sunlit alpine Snow Glint micro-crystals (crisp winter diamond sparkles)
+        float glintSnowLine = 31.0 - uSnowLineDrop + (cFbm(vWorldPos.xz * 0.022) - 0.5) * 9.0 + normalize(vWorldNorm).z * 3.5;
+        float glintSlope = 1.0 - clamp(normalize(vWorldNorm).y, 0.0, 1.0);
+        float glintMask = smoothstep(glintSnowLine, glintSnowLine + 8.0, vWorldPos.y) * (1.0 - smoothstep(0.38, 0.65, glintSlope));
+        glintMask = max(glintMask, uSeasonWinter * smoothstep(2.0, 10.0, vWorldPos.y) * (1.0 - smoothstep(0.32, 0.60, glintSlope)) * 0.85);
+        if (glintMask > 0.2 && uSunDir.y > 0.06 && uNightFactor < 0.5) {
+          vec3 gView = normalize(cameraPosition - vWorldPos);
+          vec3 gHalf = normalize(normalize(uSunDir) + gView);
+          float gDistFade = 1.0 - smoothstep(14.0, 58.0, length(cameraPosition - vWorldPos));
+          vec2 gCell = floor(vWorldPos.xz * 6.5 + gView.xz * 2.2);
+          float gSpark = step(0.986, cHash(gCell));
+          float gAlign = pow(max(0.0, dot(normalize(vWorldNorm), gHalf)), 12.0);
+          reflectedLight.directSpecular += uSunColor * gSpark * gAlign * glintMask * macroShadow * gDistFade * (1.0 - uCloudDarkness * 0.8) * 1.85;
+        }
         `
       )
       .replace(

@@ -12,6 +12,10 @@ export function createAudioEngine() {
   let streamPanner = null;
   let rainGain = null;
   let rainFilter = null;
+  let fireGain = null;
+  let fireFilter = null;
+  let firePanner = null;
+  let crackleTimer = 0.2;
   let noiseBuf = null;
   let pinkBuf = null;
 
@@ -158,6 +162,13 @@ export function createAudioEngine() {
     rainFilter = rain.filter;
     rainGain = rain.gain;
 
+    // 5. HRTF 3D Spatial Nordic Cabin Hearth Fireplace Bed
+    firePanner = createHrtfPanner({ refDistance: 5.5, maxDistance: 44, rolloffFactor: 1.55 });
+    firePanner.connect(underwaterFilter);
+    const fire = createLoop(pinkBuf, 'bandpass', 360, 0.85, firePanner);
+    fireFilter = fire.filter;
+    fireGain = fire.gain;
+
     initialized = true;
   }
 
@@ -175,6 +186,10 @@ export function createAudioEngine() {
       listenerUp,
       streamPos,
       lakePos,
+      cabinPos,
+      inBoat = false,
+      boatSpeed = 0,
+      dt = 0.016,
     } = params;
 
     const now = ctx.currentTime;
@@ -194,14 +209,16 @@ export function createAudioEngine() {
     windGain.gain.setTargetAtTime(wLevel, now, 0.15);
     windFilter.frequency.setTargetAtTime(180 + windSpeed * 320 + altBoost * 150 + gust * 60, now, 0.2);
 
-    // HRTF Lakeside waves positioned toward nearest open water surface
+    // HRTF Lakeside waves (seamlessly transitions to hull-lapping glide water when rowing in mid-lake!)
     if (lakePos) {
       setPannerPos(wavePanner, lakePos.x, lakePos.y, lakePos.z, now, true);
     }
-    const shoreFade = Math.max(0, 1.0 - shoreDist / 48.0);
+    const shoreFade = inBoat ? 1.0 : Math.max(0, 1.0 - shoreDist / 48.0);
     const wavePulse = 0.65 + 0.35 * Math.sin(elapsed * 1.15);
-    waveGain.gain.setTargetAtTime(shoreFade * (0.09 + windSpeed * 0.14) * wavePulse, now, 0.15);
-    waveFilter.frequency.setTargetAtTime(340 + windSpeed * 260 + wavePulse * 140, now, 0.15);
+    const boatGlide = inBoat ? Math.min(0.16, Math.abs(boatSpeed) * 0.032) : 0.0;
+    const waveLevel = shoreFade * (0.09 + windSpeed * 0.14) * wavePulse + boatGlide;
+    waveGain.gain.setTargetAtTime(waveLevel, now, 0.15);
+    waveFilter.frequency.setTargetAtTime(340 + windSpeed * 260 + wavePulse * 140 + boatGlide * 1800, now, 0.15);
 
     // HRTF Mountain stream positioned dynamically at closest spline point
     if (streamPos) {
@@ -215,6 +232,35 @@ export function createAudioEngine() {
     // Rain ambience
     rainGain.gain.setTargetAtTime(rainIntensity * 0.16, now, 0.25);
     rainFilter.frequency.setTargetAtTime(1800 + rainIntensity * 1200, now, 0.25);
+
+    // HRTF 3D Nordic Cabin Hearth Fireplace rumble + stochastic pinewood crackles when nearby
+    if (cabinPos && listenerPos && firePanner) {
+      setPannerPos(firePanner, cabinPos.x, cabinPos.y, cabinPos.z, now, true);
+      const cabDist = Math.hypot(listenerPos.x - cabinPos.x, listenerPos.z - cabinPos.z);
+      const cabFade = Math.max(0, 1.0 - cabDist / 38.0);
+      const fireBreath = 0.82 + 0.18 * Math.sin(elapsed * 4.3);
+      fireGain.gain.setTargetAtTime(cabFade * cabFade * 0.15 * fireBreath, now, 0.15);
+      fireFilter.frequency.setTargetAtTime(280 + cabFade * 220 + fireBreath * 65, now, 0.15);
+
+      if (cabFade > 0.12 && enabled) {
+        crackleTimer -= dt;
+        if (crackleTimer <= 0) {
+          crackleTimer = 0.18 + Math.random() * 0.55;
+          const pop = ctx.createBufferSource();
+          pop.buffer = noiseBuf;
+          const pf = ctx.createBiquadFilter();
+          pf.type = 'bandpass';
+          pf.frequency.value = 1900 + Math.random() * 2400;
+          pf.Q.value = 3.2;
+          const pg = ctx.createGain();
+          pg.gain.setValueAtTime(0.0001, now);
+          pg.gain.linearRampToValueAtTime(cabFade * cabFade * (0.08 + Math.random() * 0.08), now + 0.006);
+          pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+          pop.connect(pf).connect(pg).connect(firePanner);
+          pop.start(now, Math.random() * 2.0, 0.05);
+        }
+      }
+    }
   }
 
   // Physically delayed HRTF directional thunderclap synthesizer

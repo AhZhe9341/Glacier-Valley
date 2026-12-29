@@ -450,7 +450,105 @@ export function createFoliageSystem(scene, payload, textures) {
   dustMesh.frustumCulled = false;
   scene.add(dustMesh);
 
-  function update(elapsed, cameraPos, skyState, weatherState, seasonState = null) {
+
+  // 6. Four Swimming Alpine Waterfowl / Loons gliding across the glacier lake (1 InstancedMesh = 1 Draw Call)
+  const duckParts = [];
+  const dBody = new THREE.SphereGeometry(0.28, 9, 7);
+  dBody.scale(0.82, 0.62, 1.48);
+  dBody.translate(0, 0.12, 0);
+  duckParts.push(dBody);
+  const dNeck = new THREE.CylinderGeometry(0.055, 0.085, 0.28, 7);
+  dNeck.rotateX(0.32);
+  dNeck.translate(0, 0.30, -0.28);
+  duckParts.push(dNeck);
+  const dHead = new THREE.SphereGeometry(0.10, 8, 6);
+  dHead.scale(0.85, 0.9, 1.15);
+  dHead.translate(0, 0.44, -0.34);
+  duckParts.push(dHead);
+  const dBeak = new THREE.ConeGeometry(0.036, 0.14, 5);
+  dBeak.rotateX(-Math.PI / 2);
+  dBeak.translate(0, 0.42, -0.48);
+  duckParts.push(dBeak);
+  const dTail = new THREE.ConeGeometry(0.11, 0.24, 5);
+  dTail.rotateX(Math.PI * 0.42);
+  dTail.translate(0, 0.18, 0.42);
+  duckParts.push(dTail);
+
+  const duckGeo = mergeGeometries(duckParts);
+  const duckMat = new THREE.MeshStandardMaterial({
+    color: 0x3b4440,
+    roughness: 0.72,
+    metalness: 0.06,
+  });
+  const WATERFOWL_COUNT = 4;
+  const waterfowlMesh = new THREE.InstancedMesh(duckGeo, duckMat, WATERFOWL_COUNT);
+  waterfowlMesh.castShadow = true;
+  const waterfowlData = [
+    { cx: -14, cz: -10, rx: 14, rz: 10, speed: 0.095, phase: 0.2, timer: 0.4 },
+    { cx: -11, cz: -8, rx: 13.5, rz: 9.5, speed: 0.095, phase: 0.52, timer: 0.9 },
+    { cx: 18, cz: -14, rx: 11, rz: 14, speed: -0.082, phase: 2.1, timer: 0.6 },
+    { cx: 6, cz: 10, rx: 15, rz: 9, speed: 0.078, phase: 4.0, timer: 1.1 },
+  ];
+  const duckDummy = new THREE.Object3D();
+  scene.add(waterfowlMesh);
+
+  // 7. Restrained Warm-Night Alpine Meadow Fireflies (active on clear summer/autumn nights)
+  const FIREFLY_COUNT = 180;
+  const ffGeo = new THREE.BufferGeometry();
+  const ffPos = new Float32Array(FIREFLY_COUNT * 3);
+  const ffSeed = new Float32Array(FIREFLY_COUNT);
+  for (let i = 0; i < FIREFLY_COUNT; i++) {
+    const ang = (i / FIREFLY_COUNT) * Math.PI * 2 + Math.sin(i * 11.3) * 0.5;
+    const rad = 52 + ((i * 37.3) % 38);
+    ffPos[i * 3] = Math.cos(ang) * rad;
+    ffPos[i * 3 + 1] = 1.6 + ((i * 5.7) % 4.5);
+    ffPos[i * 3 + 2] = Math.sin(ang) * rad;
+    ffSeed[i] = (i * 0.6180339) % 1.0;
+  }
+  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+  ffGeo.setAttribute('aSeed', new THREE.BufferAttribute(ffSeed, 1));
+  const ffMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      uniform float uTime;
+      varying float vPulse;
+      void main() {
+        vec3 p = position;
+        p.x += sin(uTime * 0.55 + aSeed * 31.0) * 2.2;
+        p.y += sin(uTime * 0.85 + aSeed * 19.0) * 0.65;
+        p.z += cos(uTime * 0.48 + aSeed * 27.0) * 2.2;
+        float wave = sin(uTime * (1.4 + aSeed * 1.3) + aSeed * 40.0);
+        vPulse = pow(max(0.0, wave), 3.0);
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        float dist = length(mv.xyz);
+        gl_PointSize = clamp((38.0 / max(2.0, dist)) * (0.65 + vPulse * 0.6), 1.5, 6.5);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision mediump float;
+      uniform float uOpacity;
+      varying float vPulse;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        float a = smoothstep(1.0, 0.0, d) * vPulse * uOpacity;
+        if (a < 0.006) discard;
+        gl_FragColor = vec4(1.0, 0.88, 0.42, a);
+      }
+    `,
+  });
+  const fireflyMesh = new THREE.Points(ffGeo, ffMat);
+  fireflyMesh.frustumCulled = false;
+  scene.add(fireflyMesh);
+
+  function update(dt, elapsed, cameraPos, skyState, weatherState, seasonState = null, waterSystem = null) {
     sharedUniforms.uTime.value = elapsed;
     sharedUniforms.uWindSpeed.value = weatherState.effectiveWind;
     const seasonSnow = seasonState ? seasonState.snowLineDrop : 0.0;
@@ -480,6 +578,41 @@ export function createFoliageSystem(scene, payload, textures) {
       dustMat.uniforms.uColor.value.copy(skyState.sunColor);
       dustMat.uniforms.uOpacity.value = dustVis * 0.42;
     }
+
+    // Update swimming alpine waterfowl & emit gentle wake ripples
+    for (let i = 0; i < WATERFOWL_COUNT; i++) {
+      const d = waterfowlData[i];
+      const a = elapsed * d.speed + d.phase;
+      const x = d.cx + Math.cos(a) * d.rx;
+      const z = d.cz + Math.sin(a) * d.rz;
+      const vx = -Math.sin(a) * d.rx * d.speed;
+      const vz = Math.cos(a) * d.rz * d.speed;
+      const yaw = Math.atan2(-vx, -vz);
+      const bob = Math.sin(elapsed * 2.2 + i * 1.7) * 0.025;
+      duckDummy.position.set(x, bob, z);
+      duckDummy.rotation.set(0, yaw, Math.sin(elapsed * 1.8 + i) * 0.04);
+      duckDummy.scale.setScalar(1.0);
+      duckDummy.updateMatrix();
+      waterfowlMesh.setMatrixAt(i, duckDummy.matrix);
+
+      if (waterSystem && dt > 0) {
+        d.timer -= dt;
+        if (d.timer <= 0) {
+          d.timer = 1.35 + (i % 2) * 0.35;
+          waterSystem.addRipple(x, z, 0.24, elapsed);
+        }
+      }
+    }
+    waterfowlMesh.instanceMatrix.needsUpdate = true;
+
+    // Warm-night fireflies along shoreline meadows (fade out in winter & rain)
+    const winterAmt = seasonState ? seasonState.winter : 0.0;
+    const ffOp = skyState.nightFactor * (1.0 - winterAmt * 0.95) * (1.0 - weatherState.rainIntensity) * (1.0 - weatherState.snowIntensity);
+    fireflyMesh.visible = ffOp > 0.04;
+    if (fireflyMesh.visible) {
+      ffMat.uniforms.uTime.value = elapsed;
+      ffMat.uniforms.uOpacity.value = ffOp * 0.85;
+    }
   }
 
   function getEaglePosition(index, outVec) {
@@ -494,6 +627,7 @@ export function createFoliageSystem(scene, payload, textures) {
     farMesh,
     grassMesh,
     dustMesh,
+    fireflyMesh,
     treeCount: nearCount + farCount,
     eagleCount: eagles.length,
     getEaglePosition,

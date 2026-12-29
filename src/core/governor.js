@@ -39,6 +39,13 @@ export function createFrameGovernor({
       slowWindows = 0;
       fastWindows = 0;
     },
+    reset() {
+      samples.fill(targetMs);
+      count = 0;
+      cursor = 0;
+      slowWindows = 0;
+      fastWindows = 0;
+    },
     sample(frameMs, { onScaleChange, onTierChange } = {}) {
       const clamped = Math.min(100, Math.max(2, frameMs));
       samples[cursor] = clamped;

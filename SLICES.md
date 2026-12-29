@@ -34,15 +34,18 @@
 
 ---
 
-### Slice 5（当前版本）：登舟泛湖 — 第一人称木舟划行与动态木桨
+### Slice 5：登舟泛湖 — 第一人称木舟划行与动态木桨
 - **触碰文件**：`src/world/landmarks.js`、`src/world/tour.js`、`src/env/audio.js`、`src/main.js`、`src/ui/controls.js`、`src/ui/styles.css`、`index.html`、`SLICES.md`
 - **已完成目标**：
   - 盘活 Slice 3 的系泊木舟：将双桨分离为绕舷侧桨锁转动的关节木桨（无人时收纳于船舷内侧，登舟后自动外展并随划行/转向节奏入水划动），系泊麻绳离岸自动解缆。
   - 新增 `'boat'` 第一人称泛湖模式（靠近木舟按 `F` 或点击面板「登舟泛湖」一键登船）：`W/S` 惯性划行、`A/D` 差速转向、`Shift` 加速、鼠标拖拽 360° 环顾，并带船身水深与栈道防碰撞保护。
   - 划桨入水同步触发左右桨尖涟漪、船尾尾波涟漪以及纯 Web Audio 合成的划水声与桨锁木质轻响（`playOarStroke` / `playBoatCreak`）；靠近栈道或浅滩按 `F` 靠岸下船，湖心按 `F` 自动安全返航系泊。
 
----
-
-## 待规划后续切片（按需逐轮推进）
-
-### Slice 6（可选）：对岸北欧原木避难所与烟囱炊烟 / URL 明信片直达分享
+### Slice 6（当前完整版）：全方位打磨 + 移动端触控 + 北岸原木避难所 + 明信片分享 + 生态补全
+- **触碰文件**：`vite.config.js`、`index.html`、`src/config.js`、`src/main.js`、`src/core/governor.js`、`src/core/textures.js`、`src/core/postProcess.js`、`src/world/terrainMath.js`、`src/world/terrain.js`、`src/world/water.js`、`src/world/landmarks.js`、`src/world/foliage.js`、`src/world/tour.js`、`src/env/audio.js`、`src/ui/controls.js`、`src/ui/styles.css`、`SLICES.md`、`README.md`
+- **已完成目标**：
+  - **5 处精细打磨**：修复湖心划船水声衰减（新增船速联动轻拍船壳水声）；水体新增晴夜月光银路高光，雪坡新增视角微晶闪烁（Snow Glint）；木桨外展改为帧率无关指数插值，低档画质启用平面倒影隔帧渲染省核显填充率；接入 `visibilitychange` 帧率窗口重置与 `webglcontextlost/restored` 优雅提示；`vite.config.js` 调整分包阈值消除 500kB 告警。
+  - **6A 移动端触控适配**：触屏/窄屏自动折叠面板、左下角虚拟摇杆（同时兼容步行/航拍/划船）、右侧多指独立触控环顾与快捷登舟/跳跃钮。
+  - **6B 北岸北欧原木避难所**：在北岸（`-9.5, -62.0`）合批建造带深埋石基、原木榫角、雪顶斜坡、夜间暖光六格窗、石烟囱与 GPU 漂移炊烟的徒步避难所，湖面投出远岸窗光倒影，靠近触发 HRTF 3D 柴火壁炉噼啪声。
+  - **6C URL 明信片分享 + 摄影升级**：无 `localStorage` 一键生成包含机位/时辰/天气/季节/极光/焦距/曝光/景深的分享链接；`P` 键摄影模式新增单通道深度景深（DoF + 对焦距离）与 2.39:1 电影宽银幕黑边（支持直出 PNG）。
+  - **6D 生态微生命与冬季冰缘**：湖面新增 4 只带柔和尾波涟漪游弋的潜鸟/水鸭、暖季晴夜岸边草甸漂浮 180 只暖黄萤火虫、隆冬浅水湖岸浮现半透明薄冰霜缘。

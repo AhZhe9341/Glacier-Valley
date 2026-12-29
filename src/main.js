@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, QUALITY_TIERS, SEASON_PRESETS } from './config.js';
+import { WORLD, QUALITY_TIERS, SEASON_PRESETS, WEATHER_PRESETS } from './config.js';
 import { createFrameGovernor } from './core/governor.js';
 import { createProceduralTextures } from './core/textures.js';
 import { createPostProcess } from './core/postProcess.js';
@@ -19,6 +19,7 @@ async function boot() {
   const canvas = document.getElementById('viewport');
   const loadingScreen = document.getElementById('loading-screen');
   const loadingSub = document.getElementById('loader-sub');
+  const contextBanner = document.getElementById('context-banner');
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -78,16 +79,88 @@ async function boot() {
     autoQuality: true,
     seasonId: 'summer',
     auroraEnabled: true,
+    dofStrength: 0.0,
+    focusDist: 24.0,
+    letterbox: false,
   };
 
-  // Smoothly interpolated seasonal state (zero per-frame allocations)
-  const seasonCurrent = {
-    id: 'summer',
-    autumn: 0.0,
-    winter: 0.0,
-    snowLineDrop: 0.0,
-    auroraBoost: SEASON_PRESETS.summer.auroraBoost,
+  // Stateless URL Postcard parameter hydration (zero localStorage!)
+  const urlParams = new URLSearchParams(window.location.search);
+  const numParam = (k) => {
+    const v = urlParams.get(k);
+    if (v === null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
   };
+  const initTime = numParam('t');
+  if (initTime !== null) appState.timeOfDay = ((initTime % 24) + 24) % 24;
+  const initW = urlParams.get('w');
+  if (initW && WEATHER_PRESETS[initW]) {
+    appState.weatherId = initW;
+    weather.setWeather(initW);
+  }
+  const initS = urlParams.get('s');
+  if (initS && SEASON_PRESETS[initS]) appState.seasonId = initS;
+  if (urlParams.get('au') === '0') appState.auroraEnabled = false;
+  const initFov = numParam('fov');
+  if (initFov !== null) {
+    camera.fov = THREE.MathUtils.clamp(initFov, 22, 85);
+    camera.updateProjectionMatrix();
+  }
+  const initEv = numParam('ev');
+  if (initEv !== null) appState.exposure = Math.pow(2, THREE.MathUtils.clamp(initEv, -1.5, 1.5));
+  const initDof = numParam('dof');
+  if (initDof !== null) appState.dofStrength = THREE.MathUtils.clamp(initDof, 0, 1);
+  const initFocus = numParam('fd');
+  if (initFocus !== null) appState.focusDist = THREE.MathUtils.clamp(initFocus, 4, 160);
+  if (urlParams.get('lb') === '1') appState.letterbox = true;
+
+  const initX = numParam('x');
+  const initZ = numParam('z');
+  if (initX !== null && initZ !== null) {
+    tour.applyCameraPose({
+      x: initX,
+      y: numParam('y'),
+      z: initZ,
+      yaw: numParam('yaw'),
+      pitch: numParam('pitch'),
+      mode: urlParams.get('m') || 'walk',
+    });
+    appState.cameraMode = tour.state.mode;
+  }
+
+  // Smoothly interpolated seasonal state initialized directly to active season (zero per-frame allocations)
+  const initSeasonPreset = SEASON_PRESETS[appState.seasonId] || SEASON_PRESETS.summer;
+  const seasonCurrent = {
+    id: initSeasonPreset.id,
+    autumn: initSeasonPreset.autumn,
+    winter: initSeasonPreset.winter,
+    snowLineDrop: initSeasonPreset.snowLineDrop,
+    auroraBoost: initSeasonPreset.auroraBoost,
+  };
+
+  function buildPostcardUrl() {
+    const q = new URLSearchParams();
+    q.set('x', tour.state.pos.x.toFixed(2));
+    q.set('y', tour.state.pos.y.toFixed(2));
+    q.set('z', tour.state.pos.z.toFixed(2));
+    q.set('yaw', tour.state.yaw.toFixed(3));
+    q.set('pitch', tour.state.pitch.toFixed(3));
+    q.set('m', tour.state.mode);
+    q.set('t', appState.timeOfDay.toFixed(2));
+    q.set('w', appState.weatherId);
+    q.set('s', appState.seasonId);
+    if (!appState.auroraEnabled) q.set('au', '0');
+    if (Math.round(camera.fov) !== 56) q.set('fov', String(Math.round(camera.fov)));
+    const evVal = Math.log2(Math.max(0.25, appState.exposure));
+    if (Math.abs(evVal) > 0.05) q.set('ev', evVal.toFixed(1));
+    if (appState.dofStrength > 0.02) {
+      q.set('dof', appState.dofStrength.toFixed(2));
+      q.set('fd', Math.round(appState.focusDist).toString());
+    }
+    if (appState.letterbox) q.set('lb', '1');
+    return `${window.location.origin}${window.location.pathname}?${q.toString()}`;
+  }
 
   function applyQuality(tierId) {
     const cfg = QUALITY_TIERS[tierId] || QUALITY_TIERS.medium;
@@ -121,11 +194,27 @@ async function boot() {
   const streamPos = new THREE.Vector3();
   const lakePos = new THREE.Vector3();
   const eaglePos = new THREE.Vector3();
-  const reflectionHideList = [foliage.grassMesh, foliage.dustMesh, mist.mistMesh];
+  const reflectionHideList = [foliage.grassMesh, foliage.dustMesh, foliage.fireflyMesh, mist.mistMesh];
 
-  function renderFrame() {
-    // 1. Half-res planar reflection (when above water surface)
-    water.renderReflection(camera, reflectionHideList);
+  let contextLost = false;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    contextLost = true;
+    if (contextBanner) contextBanner.classList.add('visible');
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false;
+    if (contextBanner) contextBanner.classList.remove('visible');
+    governor.reset();
+    applySize(governor.getScale());
+  });
+
+  function renderFrame(forceReflection = false) {
+    if (contextLost) return;
+    const tierCfg = QUALITY_TIERS[appState.qualityTier] || QUALITY_TIERS.medium;
+    const skipFrames = forceReflection ? 1 : (tierCfg.reflSkipFrames || 1);
+    // 1. Half-res planar reflection (alternate-frame skip on low tier for Intel Iris Xe)
+    water.renderReflection(camera, reflectionHideList, skipFrames);
     // 2. Render full scene into linear HDR target
     renderer.setRenderTarget(postProcess.renderTarget);
     renderer.clear();
@@ -187,11 +276,35 @@ async function boot() {
     onExposureChange: (exp) => {
       appState.exposure = exp;
     },
+    onDofChange: (dof) => {
+      appState.dofStrength = dof;
+    },
+    onFocusDistChange: (fd) => {
+      appState.focusDist = fd;
+    },
+    onLetterboxToggle: (lb) => {
+      appState.letterbox = !!lb;
+    },
+    onVirtualMove: (mx, mz) => tour.setVirtualMove(mx, mz),
+    onVirtualJump: () => tour.triggerJump(),
+    onCopyPostcard: async () => {
+      const shareUrl = buildPostcardUrl();
+      try {
+        window.history.replaceState(null, '', shareUrl);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(shareUrl);
+          return true;
+        }
+      } catch {
+        // fallback handled by URL bar update
+      }
+      return false;
+    },
     onExportPng: () => {
-      // Render synchronously right before capture so PNG is guaranteed crisp without preserveDrawingBuffer overhead
-      renderFrame();
+      // Render synchronously with forced full reflection so PNG is guaranteed crisp
+      renderFrame(true);
       const link = document.createElement('a');
-      link.download = `glacier-valley-slice5-${Date.now()}.png`;
+      link.download = `glacier-valley-slice6-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     },
@@ -202,6 +315,12 @@ async function boot() {
 
   let prevTime = performance.now();
   let elapsed = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      prevTime = performance.now();
+      governor.reset();
+    }
+  });
   let telemetryTimer = 0;
   let eagleCryTimer = 9.0;
   let eagleCursor = 0;
@@ -255,11 +374,12 @@ async function boot() {
     tour.update(dt, elapsed, appState.timeOfDay, wState, (info) => ui.showLandmark(info));
 
     // Update world systems
-    const lanternState = landmarks.update(elapsed, skyState, wState);
+    const simDt = appState.photoMode ? 0 : dt;
+    const { lanternState, cabinState } = landmarks.update(simDt, elapsed, skyState, wState, seasonCurrent);
     terrain.update(elapsed, skyState, wState, lState, seasonCurrent);
-    water.update(elapsed, skyState, wState, lanternState, seasonCurrent);
-    stream.update(appState.photoMode ? 0 : dt, elapsed, skyState, wState, water);
-    foliage.update(elapsed, camera.position, skyState, wState, seasonCurrent);
+    water.update(elapsed, skyState, wState, lanternState, seasonCurrent, cabinState);
+    stream.update(simDt, elapsed, skyState, wState, water);
+    foliage.update(simDt, elapsed, camera.position, skyState, wState, seasonCurrent, water);
     mist.update(elapsed, appState.timeOfDay, skyState, wState);
 
     // Underwater detection (triggers blue-green refraction/caustic tint + Web Audio 360Hz lowpass muffling)
@@ -298,6 +418,10 @@ async function boot() {
       listenerUp: camUp,
       streamPos,
       lakePos,
+      cabinPos: cabinState.hearthPos,
+      inBoat: tour.state.mode === 'boat',
+      boatSpeed: landmarks.boatControl.speed,
+      dt: simDt,
     });
 
     // Periodic daytime 3D HRTF soaring alpine eagle cry from actual overhead eagle coordinates
@@ -328,8 +452,11 @@ async function boot() {
     postProcess.uniforms.uUnderwater.value = underwaterFactor;
     postProcess.uniforms.uUnderwaterDepth.value = underwaterDepth;
     postProcess.uniforms.uLightningFlash.value = lState.flash;
+    postProcess.uniforms.uDofStrength.value = appState.photoMode ? appState.dofStrength : 0.0;
+    postProcess.uniforms.uFocusDist.value = appState.focusDist;
+    postProcess.uniforms.uLetterbox.value = appState.letterbox ? 1.0 : 0.0;
 
-    renderFrame();
+    renderFrame(false);
 
     // Dynamic Frame-time Governor
     governor.sample(frameMs, {

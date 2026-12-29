@@ -1,4 +1,4 @@
-import { WORLD, PIER, CAIRN_SPOTS } from '../config.js';
+import { WORLD, PIER, CABIN, CAIRN_SPOTS } from '../config.js';
 
 export const STREAM_CTRL = [
   [-114.0, -124.0],
@@ -239,6 +239,10 @@ function isNearPier(x, z) {
   return Math.abs(x - PIER.x) < 5.5 && z > PIER.zEnd - 4.0 && z < PIER.rampEndZ + 5.5;
 }
 
+function isNearCabin(x, z) {
+  return Math.hypot(x - CABIN.x, z - CABIN.z) < CABIN.clearRadius;
+}
+
 export function generateTerrainPayload() {
   const segs = WORLD.GRID_SEGMENTS;
   const vCount = (segs + 1) * (segs + 1);
@@ -280,7 +284,7 @@ export function generateTerrainPayload() {
     attempts++;
     const x = (rand() - 0.5) * (WORLD.TERRAIN_SIZE - 26);
     const z = (rand() - 0.5) * (WORLD.TERRAIN_SIZE - 26);
-    if (isNearPier(x, z)) continue;
+    if (isNearPier(x, z) || isNearCabin(x, z)) continue;
 
     // Exclude stream channel
     if (x < -30 && z < -24) {
@@ -332,7 +336,7 @@ export function generateTerrainPayload() {
       x = (rand() - 0.5) * (WORLD.TERRAIN_SIZE - 30);
       z = (rand() - 0.5) * (WORLD.TERRAIN_SIZE - 30);
     }
-    if (isNearPier(x, z)) continue;
+    if (isNearPier(x, z) || isNearCabin(x, z)) continue;
     const y = queryGrid(x, z);
     if (!isStreamRock && (y < -1.2 || y > 48.0)) continue;
     if (isStreamRock && y < -0.9) continue;
@@ -370,7 +374,7 @@ export function generateTerrainPayload() {
     attempts++;
     const x = (rand() - 0.5) * 260;
     const z = (rand() - 0.5) * 260;
-    if (isNearPier(x, z)) continue;
+    if (isNearPier(x, z) || isNearCabin(x, z)) continue;
     if (x < -30 && z < -24) {
       const { dist: sd, t: st } = streamDistance(x, z);
       if (sd < 2.8 + st * 2.2) continue;
@@ -392,7 +396,7 @@ export function generateTerrainPayload() {
     const dist = 54 + rand() * 44;
     const x = Math.cos(ang) * dist;
     const z = Math.sin(ang) * dist;
-    if (isNearPier(x, z)) continue;
+    if (isNearPier(x, z) || isNearCabin(x, z)) continue;
     const y = queryGrid(x, z);
     if (y < 0.25 || y > 12.0) continue;
     const slope = sampleSlope(x, z, 1.2);
@@ -455,6 +459,7 @@ export function generateTerrainPayload() {
   }
   splatAO(aoGrid, texSize, PIER.x, PIER.zStart, 2.8, 0.42);
   splatAO(aoGrid, texSize, PIER.x, PIER.rampEndZ, 2.4, 0.35);
+  splatAO(aoGrid, texSize, CABIN.x, CABIN.z, 5.8, 0.64);
 
   const dataTex = new Uint16Array(texSize * texSize * 4);
   const texStep = WORLD.TERRAIN_SIZE / (texSize - 1);

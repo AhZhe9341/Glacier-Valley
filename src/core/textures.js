@@ -288,6 +288,83 @@ export function createProceduralTextures() {
   const lanternHaloTex = new THREE.CanvasTexture(haloCanvas);
   lanternHaloTex.colorSpace = THREE.SRGBColorSpace;
 
+
+  // 10. Interlocked Nordic Pine Log Wall Texture (for Opposite-Shore Refuge Cabin)
+  const logWallCanvas = makeCanvas(256, 256);
+  const lwctx = logWallCanvas.getContext('2d');
+  lwctx.fillStyle = '#4e3a28';
+  lwctx.fillRect(0, 0, 256, 256);
+  const logRows = 8;
+  const rowH = 256 / logRows;
+  for (let r = 0; r < logRows; r++) {
+    const y0 = r * rowH;
+    const grad = lwctx.createLinearGradient(0, y0, 0, y0 + rowH);
+    grad.addColorStop(0.0, '#231911');
+    grad.addColorStop(0.14, '#5a432f');
+    grad.addColorStop(0.45, '#72563d');
+    grad.addColorStop(0.82, '#4a3625');
+    grad.addColorStop(1.0, '#1e150e');
+    lwctx.fillStyle = grad;
+    lwctx.fillRect(0, y0, 256, rowH);
+    // Subtle wood grain fibers along each round log
+    for (let k = 0; k < 14; k++) {
+      const fy = y0 + 4 + ((k * 7.3 + r * 3.1) % (rowH - 8));
+      lwctx.fillStyle = k % 2 === 0 ? 'rgba(28, 19, 12, 0.24)' : 'rgba(138, 108, 78, 0.16)';
+      lwctx.fillRect(0, fy, 256, 1.3);
+    }
+    // Pale Nordic wool/moss chinking line between logs
+    lwctx.fillStyle = 'rgba(168, 156, 134, 0.26)';
+    lwctx.fillRect(0, y0 + rowH - 2, 256, 1.5);
+  }
+  const cabinLogTex = new THREE.CanvasTexture(logWallCanvas);
+  cabinLogTex.wrapS = cabinLogTex.wrapT = THREE.RepeatWrapping;
+  cabinLogTex.colorSpace = THREE.SRGBColorSpace;
+  cabinLogTex.anisotropy = 4;
+
+  // 11. Warm 6-Pane Mullioned Timber Cabin Window Texture
+  const winCanvas = makeCanvas(256, 256);
+  const wnctx = winCanvas.getContext('2d');
+  const wGrad = wnctx.createRadialGradient(128, 136, 12, 128, 128, 155);
+  wGrad.addColorStop(0.0, '#fff2c4');
+  wGrad.addColorStop(0.45, '#f2a84a');
+  wGrad.addColorStop(0.85, '#b8621d');
+  wGrad.addColorStop(1.0, '#6e3710');
+  wnctx.fillStyle = wGrad;
+  wnctx.fillRect(0, 0, 256, 256);
+  // Subtle interior frost condensation corners
+  wnctx.fillStyle = 'rgba(255, 245, 224, 0.14)';
+  wnctx.fillRect(16, 16, 224, 224);
+  // Dark timber outer casing & 6-pane mullions
+  wnctx.fillStyle = '#2d2117';
+  wnctx.fillRect(0, 0, 256, 18);
+  wnctx.fillRect(0, 238, 256, 18);
+  wnctx.fillRect(0, 0, 18, 256);
+  wnctx.fillRect(238, 0, 18, 256);
+  wnctx.fillRect(122, 0, 12, 256);
+  wnctx.fillRect(0, 82, 256, 10);
+  wnctx.fillRect(0, 164, 256, 10);
+  const cabinWindowTex = new THREE.CanvasTexture(winCanvas);
+  cabinWindowTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 12. Soft Wispy Chimney Smoke Puff Texture
+  const smokeCanvas = makeCanvas(128, 128);
+  const smctx = smokeCanvas.getContext('2d');
+  smctx.clearRect(0, 0, 128, 128);
+  for (let i = 0; i < 9; i++) {
+    const cx = 64 + Math.cos(i * 1.9) * (10 + (i % 3) * 8);
+    const cy = 64 + Math.sin(i * 2.3) * (10 + (i % 3) * 7);
+    const r = 24 + (i % 4) * 10;
+    const g = smctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+    g.addColorStop(0, 'rgba(240,244,248,0.22)');
+    g.addColorStop(0.55, 'rgba(225,232,238,0.08)');
+    g.addColorStop(1, 'rgba(215,222,230,0.0)');
+    smctx.fillStyle = g;
+    smctx.beginPath();
+    smctx.arc(cx, cy, r, 0, Math.PI * 2);
+    smctx.fill();
+  }
+  const smokeTex = new THREE.CanvasTexture(smokeCanvas);
+
   return {
     spruceBoughTex,
     spruceImpostorTex,
@@ -298,5 +375,8 @@ export function createProceduralTextures() {
     boatWoodTex,
     signTex,
     lanternHaloTex,
+    cabinLogTex,
+    cabinWindowTex,
+    smokeTex,
   };
 }

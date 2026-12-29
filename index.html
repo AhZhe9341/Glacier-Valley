@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 5)</title>
+  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 6)</title>
   <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
 <body>
@@ -17,7 +17,7 @@
 
   <aside id="panel-wrap" class="hud-layer" aria-label="环境与画质控制面板">
     <div id="panel-header" class="panel-header">
-      <span class="panel-title">冰川山谷 · Slice 5</span>
+      <span class="panel-title">冰川山谷 · Slice 6</span>
       <span class="panel-chevron">▼</span>
     </div>
     <div class="panel-body">
@@ -72,6 +72,7 @@
           <button id="btn-boat" class="ui-btn" type="button">登舟泛湖 (F)</button>
           <button id="btn-photo" class="ui-btn" type="button">摄影取景 (P)</button>
         </div>
+        <button id="btn-share" class="ui-btn" type="button">✦ 复制明信片分享链接</button>
       </div>
 
       <div class="ctrl-group">
@@ -100,6 +101,18 @@
     </div>
   </aside>
 
+  <div id="toast-msg" role="status" aria-live="polite"></div>
+  <div id="context-banner" role="alert">WebGL 渲染上下文已暂停，正在等待恢复…</div>
+
+  <!-- Mobile Touch Virtual Joystick & Quick Actions -->
+  <div id="touch-controls" class="hud-layer" aria-label="移动端触控控制">
+    <div id="joy-base"><div id="joy-knob"></div></div>
+    <div id="touch-actions">
+      <button id="touch-boat-btn" class="touch-pill" type="button">登舟</button>
+      <button id="touch-jump-btn" class="touch-pill" type="button">跳/升</button>
+    </div>
+  </div>
+
   <div id="action-prompt" class="hud-layer" role="status" aria-live="polite"></div>
 
   <div id="landmark-card" class="hud-layer" role="status" aria-live="polite">
@@ -114,18 +127,30 @@
   <div id="photo-grid"></div>
   <div id="photo-bar">
     <div class="photo-ctrl">
-      <span>焦距 FOV</span>
+      <span>焦距</span>
       <input id="fov-slider" type="range" min="22" max="85" step="1" value="56" aria-label="焦距 FOV" />
       <span id="fov-val" class="ctrl-val">56°</span>
     </div>
     <div class="photo-ctrl">
-      <span>曝光 EV</span>
+      <span>曝光</span>
       <input id="ev-slider" type="range" min="-1.5" max="1.5" step="0.1" value="0" aria-label="曝光 EV" />
       <span id="ev-val" class="ctrl-val">+0.0</span>
     </div>
-    <button id="btn-grid" class="ui-btn active" type="button" style="padding:5px 10px;">三分线</button>
-    <button id="btn-export" class="ui-btn active" type="button" style="padding:5px 10px;">导出 PNG</button>
-    <button id="btn-exit-photo" class="ui-btn" type="button" style="padding:5px 10px;">退出 (Esc)</button>
+    <div class="photo-ctrl">
+      <span>景深</span>
+      <input id="dof-slider" type="range" min="0" max="1" step="0.05" value="0" aria-label="景深强度" />
+      <span id="dof-val" class="ctrl-val">0%</span>
+    </div>
+    <div class="photo-ctrl">
+      <span>对焦</span>
+      <input id="focus-slider" type="range" min="4" max="140" step="2" value="24" aria-label="对焦距离" />
+      <span id="focus-val" class="ctrl-val">24m</span>
+    </div>
+    <button id="btn-letterbox" class="ui-btn" type="button" style="padding:5px 9px;">2.39:1</button>
+    <button id="btn-grid" class="ui-btn active" type="button" style="padding:5px 9px;">三分线</button>
+    <button id="btn-share-photo" class="ui-btn" type="button" style="padding:5px 9px;">分享链接</button>
+    <button id="btn-export" class="ui-btn active" type="button" style="padding:5px 9px;">导出 PNG</button>
+    <button id="btn-exit-photo" class="ui-btn" type="button" style="padding:5px 9px;">退出</button>
   </div>
 
   <script type="module" src="./src/main.js"></script>
