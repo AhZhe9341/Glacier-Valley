@@ -1,8 +1,5 @@
 <div align="center">
 
-<!-- Suggested screenshot: 1920x1080 capture from the South Pier at 23:12 winter aurora night (click "✦ 极光午夜"), framing the moored rowboat, lit brass hurricane lantern, aurora curtains over the north ridge, and the warm cabin window across the lake. -->
-<img src="docs/screenshots/hero.png" alt="Glacier Valley viewed from the south timber pier across the glacial lake toward the north-shore cabin and snow peaks" width="100%" />
-
 # Glacier Valley
 
 A procedural alpine lake and glacier valley running in the browser on Three.js and WebGL 2, built entirely in code with zero external assets.
@@ -29,25 +26,17 @@ The entire simulation is about 7,450 lines of ES2022 JavaScript across 18 module
 <table>
   <tr>
     <td width="50%">
-      <!-- Suggested screenshot: South Pier deck in morning sunlight showing the carved trail sign, brass hurricane lantern, and moored rowboat. -->
-      <img src="docs/screenshots/pier-rowboat.png" alt="South timber pier, carved elevation sign, brass lantern, and moored rowboat" width="100%" />
       <p><strong>Pier & Rowboat.</strong> Walk the batched south pier, board the clinker-plank rowboat with <code>F</code>, and row across the lake with articulated oars and trailing wake ripples.</p>
     </td>
     <td width="50%">
-      <!-- Suggested screenshot: North-shore timber cabin at dusk with lit six-pane windows and rising chimney smoke reflected in the lake. -->
-      <img src="docs/screenshots/nordic-cabin.png" alt="North-shore Nordic timber cabin with warm windows and drifting chimney smoke" width="100%" />
       <p><strong>North-Shore Refuge.</strong> Across the lake stands a saddle-notched log cabin on a stone plinth, complete with snow-reactive roof eaves, GPU chimney smoke, and a spatial hearth fire.</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <!-- Suggested screenshot: Clear winter night showing green-to-violet aurora curtains over the north peak, moonlight trail, and shoreline rim ice. -->
-      <img src="docs/screenshots/aurora-winter.png" alt="Nordic aurora borealis over snow peaks with winter shoreline rim ice" width="100%" />
       <p><strong>Aurora & Three Seasons.</strong> Interpolate smoothly between summer, autumn larch gold, and winter rim ice, or jump to clear midnight for northern aurora curtains behind live cloud silhouettes.</p>
     </td>
     <td width="50%">
-      <!-- Suggested screenshot: Photo mode viewfinder with 2.39:1 letterbox, shallow depth of field focused on the lantern, and distant mountains softened. -->
-      <img src="docs/screenshots/photo-mode.png" alt="Photo mode viewfinder with depth of field and 2.39:1 letterbox framing" width="100%" />
       <p><strong>Photo Mode & Postcards.</strong> Press <code>P</code> to freeze time, tune focal length, exposure, depth of field, and 2.39:1 framing, then export a clean PNG or copy a stateless shareable URL.</p>
     </td>
   </tr>
