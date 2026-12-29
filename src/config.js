@@ -94,6 +94,13 @@ export const WEATHER_PRESETS = {
   },
 };
 
+export const COVER_SHOT = {
+  pos: [9.8, 3.12, 49.2],
+  yaw: -0.25,
+  pitch: -0.042,
+  transitionSec: 1.2,
+};
+
 export const VIEWPOINTS = [
   {
     id: 'pier',

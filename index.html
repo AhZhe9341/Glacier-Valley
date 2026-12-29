@@ -9,10 +9,10 @@
   <meta property="og:description" content="Three.js + WebGL 2 全程序化高山冰川湖谷模拟器：极光夜空、登舟泛湖、北岸木屋与 HRTF 3D 空间声场。" />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1724'/%3E%3Cpath d='M8 44 L25 16 L37 33 L46 21 L58 44 Z' fill='%237fb4d8'/%3E%3Cpath d='M25 16 L31 25 L25 27 L20 24 Z' fill='%23eef5fc'/%3E%3Crect x='8' y='46' width='50' height='6' rx='3' fill='%232b587a'/%3E%3C/svg%3E" />
-  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 7)</title>
+  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 8)</title>
   <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
-<body>
+<body class="cover-active">
   <canvas id="viewport" aria-label="冰川山谷 3D 实时风景画布"></canvas>
 
   <div id="loading-screen" role="status" aria-live="polite">
@@ -21,9 +21,18 @@
     <div class="loader-bar"></div>
   </div>
 
+  <section id="title-cover" aria-label="冰川山谷片头封面">
+    <div class="cover-eyebrow">ALPINE VALLEY · 61°52′N</div>
+    <h1 class="cover-heading">冰川山谷</h1>
+    <button id="btn-enter-valley" class="cover-enter-btn" type="button">
+      <span>踏入山谷</span>
+      <span class="cover-enter-arrow" aria-hidden="true">→</span>
+    </button>
+  </section>
+
   <aside id="panel-wrap" class="hud-layer" aria-label="环境与画质控制面板">
     <button id="panel-header" class="panel-header" type="button" aria-expanded="true" aria-controls="panel-body">
-      <span class="panel-title">冰川山谷 · Slice 7</span>
+      <span class="panel-title">冰川山谷 · Slice 8</span>
       <span class="panel-chevron" aria-hidden="true">▼</span>
     </button>
     <div id="panel-body" class="panel-body">

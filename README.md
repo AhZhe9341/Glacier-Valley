@@ -17,9 +17,9 @@ A procedural alpine lake and glacier valley running in the browser on Three.js a
 
 ---
 
-You start at 07:24 on a weathered timber pier jutting out over an alpine glacial lake. Thin morning mist drifts across the water while ridge shadows slide down granite slopes and a northwest meltwater stream tumbles into the bay. Step into the moored wooden rowboat, cast off the line, and row toward the north-shore log refuge where chimney smoke rises into the valley wind. Shift the clock to midnight in winter and five-layer aurora curtains unfold behind the clouds, reflecting alongside the pier lantern and the cabin windows.
+You open at 07:24 on a live title frame looking obliquely across a weathered timber pier, a moored wooden rowboat, and an alpine glacial lake, then glide in over 1.2 seconds onto the deck. Thin morning mist drifts across the water while ridge shadows slide down granite slopes and a northwest meltwater stream tumbles into the bay. Step into the moored wooden rowboat, cast off the line, and row toward the north-shore log refuge where chimney smoke rises into the valley wind. Shift the clock to midnight in winter and five-layer aurora curtains unfold behind the clouds, reflecting alongside the pier lantern and the cabin windows.
 
-The entire simulation is about 7,600 lines of ES2022 JavaScript across 18 modules, plus 558 lines of CSS and 164 lines of HTML. Its sole runtime dependency is `three`. Every mesh, PBR canvas texture, GLSL shader, and spatial audio source is synthesized at runtime, with no external models, images, audio files, or browser storage.
+The entire simulation is about 7,800 lines of ES2022 JavaScript across 18 modules, plus 652 lines of CSS and 173 lines of HTML. Its sole runtime dependency is `three`. Every mesh, PBR canvas texture, GLSL shader, and spatial audio source is synthesized at runtime, with no external models, images, audio files, or browser storage.
 
 ## Scenes
 
@@ -99,6 +99,7 @@ Clicking **Copy postcard link** encodes the exact view into query parameters wit
 | `au` | Set `0` to disable aurora curtains | `au=0` |
 | `fov`, `ev` | Camera FOV in degrees (`22`–`85`) and exposure EV (`-1.5`–`1.5`) | `fov=38&ev=0.3` |
 | `dof`, `fd`, `lb` | Photo DoF strength (`0`–`1`), focus distance in meters, `1` for 2.39:1 bars | `dof=0.45&fd=18&lb=1` |
+| `cover` | Set `0` to bypass the live title cover (also bypassed automatically by postcard links) | `cover=0` |
 
 ## Performance
 
@@ -152,7 +153,7 @@ Runtime frame-time measurements across hardware tiers:
 │       ├── controls.js         # Panel bindings, hotkeys, photo controls, touch input, share toast
 │       └── styles.css          # Translucent HUD layout, photo grid, responsive mobile rules
 ├── CONSTRAINTS.md              # Integrated GPU budgets, code-first rules, and quality redlines
-└── SLICES.md                   # Slice-by-slice engineering ledger (Slice 1 through Slice 7)
+└── SLICES.md                   # Slice-by-slice engineering ledger (Slice 1 through Slice 8)
 ```
 
 ## Documentation & License
@@ -160,7 +161,7 @@ Runtime frame-time measurements across hardware tiers:
 | Document | Topic |
 | :--- | :--- |
 | [`CONSTRAINTS.md`](./CONSTRAINTS.md) | Hardware performance redlines, draw-call batching, GLSL safety, and zero-storage rules |
-| [`SLICES.md`](./SLICES.md) | Incremental delivery log covering Slice 1 (baseline) through Slice 7 (cabin, touch, wildlife, iGPU & a11y hardening) |
+| [`SLICES.md`](./SLICES.md) | Incremental delivery log covering Slice 1 (baseline) through Slice 8 (cabin, touch, wildlife, iGPU hardening, live title cover) |
 
 Built with [Three.js](https://threejs.org/) (MIT) and [Vite](https://vitejs.dev/) (MIT) on browser-native WebGL 2 and Web Audio APIs. No third-party 3D models, image assets, or audio recordings are used.
 

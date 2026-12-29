@@ -7,6 +7,9 @@ export function formatHour(h) {
 }
 
 export function createUIControls(appState, handlers) {
+  const titleCover = document.getElementById('title-cover');
+  const enterValleyBtn = document.getElementById('btn-enter-valley');
+  const hintsBar = document.getElementById('hints-bar');
   const panelWrap = document.getElementById('panel-wrap');
   const panelHeader = document.getElementById('panel-header');
   const timeSlider = document.getElementById('time-slider');
@@ -72,6 +75,55 @@ export function createUIControls(appState, handlers) {
   function syncPanelExpanded() {
     const expanded = !panelWrap.classList.contains('collapsed');
     panelHeader.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  }
+
+  let hintsTimer = null;
+  let hintsDismissedOnWalk = false;
+
+  function revealHintsTemporary(durationMs = 9000) {
+    if (!hintsBar) return;
+    hintsBar.classList.add('visible');
+    if (hintsTimer) window.clearTimeout(hintsTimer);
+    hintsTimer = window.setTimeout(() => {
+      hintsBar.classList.remove('visible');
+    }, durationMs);
+  }
+
+  function triggerEnterValley() {
+    if (!appState.coverActive) return;
+    const started = handlers.onEnterValley ? handlers.onEnterValley() : true;
+    if (!started) return;
+    appState.coverActive = false;
+    appState.coverTransitioning = true;
+    if (titleCover) titleCover.classList.add('hidden');
+    if (enterValleyBtn) enterValleyBtn.blur();
+  }
+
+  function completeCoverEntry() {
+    appState.coverActive = false;
+    appState.coverTransitioning = false;
+    document.body.classList.remove('cover-active');
+    if (titleCover) titleCover.classList.add('hidden');
+    hintsDismissedOnWalk = false;
+    revealHintsTemporary(9000);
+  }
+
+  if (appState.coverActive) {
+    document.body.classList.add('cover-active');
+  } else {
+    document.body.classList.remove('cover-active');
+    if (titleCover) titleCover.classList.add('hidden');
+    revealHintsTemporary(7500);
+  }
+
+  if (enterValleyBtn) {
+    enterValleyBtn.addEventListener('click', triggerEnterValley);
+  }
+
+  function focusCoverButton() {
+    if (appState.coverActive && enterValleyBtn) {
+      enterValleyBtn.focus({ preventScroll: true });
+    }
   }
 
   let toastTimer = null;
@@ -393,9 +445,21 @@ export function createUIControls(appState, handlers) {
   });
   exportBtn.addEventListener('click', () => handlers.onExportPng());
 
-  // Global keyboard shortcuts (guarded against browser Ctrl/Cmd/Alt shortcuts & focused form inputs)
+  // Global keyboard shortcuts (guarded against browser Ctrl/Cmd/Alt shortcuts, cover state, & focused form inputs)
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // On cinematic title cover: Enter or Space smoothly begins the 1.2s camera transition
+    if (appState.coverActive) {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        triggerEnterValley();
+      }
+      return;
+    }
+    // Lock global hotkeys while 1.2s entry camera glide is in progress
+    if (appState.coverTransitioning) return;
+
     if (e.code === 'Escape' && appState.photoMode) {
       setPhotoModeUI(false);
       return;
@@ -403,8 +467,18 @@ export function createUIControls(appState, handlers) {
     const activeTag = document.activeElement ? document.activeElement.tagName : '';
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
 
+    // Gently auto-fade initial keybind hint 2.2s after player begins walking/rowing
+    if (
+      !hintsDismissedOnWalk &&
+      (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' || e.code.startsWith('Arrow'))
+    ) {
+      hintsDismissedOnWalk = true;
+      revealHintsTemporary(2200);
+    }
+
     if (e.code === 'KeyH') {
-      document.body.classList.toggle('ui-hidden');
+      const hiddenNow = document.body.classList.toggle('ui-hidden');
+      if (!hiddenNow) revealHintsTemporary(6500);
     } else if (e.code === 'KeyV' && !appState.photoMode) {
       appState.autoTour = false;
       appState.cameraMode = appState.cameraMode === 'fly' ? 'walk' : 'fly';
@@ -468,5 +542,7 @@ export function createUIControls(appState, handlers) {
   return {
     showLandmark,
     updateTelemetry,
+    completeCoverEntry,
+    focusCoverButton,
   };
 }

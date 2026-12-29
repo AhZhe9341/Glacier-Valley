@@ -1,14 +1,21 @@
 import * as THREE from 'three';
-import { WORLD, PIER, CABIN, LANDMARKS, TOUR_CONTROL_POINTS, VIEWPOINTS } from '../config.js';
+import { WORLD, PIER, CABIN, COVER_SHOT, LANDMARKS, TOUR_CONTROL_POINTS, VIEWPOINTS } from '../config.js';
 
-export function createTourController(camera, domElement, { getHeight, getSlope, getWalkableDeckHeight, boatControl, resetBoatToPier, audio, water }) {
+export function createTourController(camera, domElement, { getHeight, getSlope, getWalkableDeckHeight, boatControl, resetBoatToPier, audio, water, startInCover = true }) {
+  const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const startDeckY = getWalkableDeckHeight(VIEWPOINTS[0].pos[0], VIEWPOINTS[0].pos[2]);
+  const startGroundY = startDeckY !== null ? startDeckY : Math.max(WORLD.WATER_LEVEL - 0.65, getHeight(VIEWPOINTS[0].pos[0], VIEWPOINTS[0].pos[2]));
+  const initialStandY = startGroundY + 1.68;
+
   const state = {
     mode: 'walk', // 'walk' | 'fly' | 'boat'
+    introPhase: startInCover ? 'cover' : 'active', // 'cover' | 'entering' | 'active'
+    introProgress: 0,
     autoTour: false,
     photoMode: false,
     yaw: VIEWPOINTS[0].yaw,
     pitch: VIEWPOINTS[0].pitch,
-    pos: new THREE.Vector3(...VIEWPOINTS[0].pos),
+    pos: new THREE.Vector3(VIEWPOINTS[0].pos[0], initialStandY, VIEWPOINTS[0].pos[2]),
     velY: 0,
     onGround: true,
     onPier: true,
@@ -46,6 +53,12 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   const moveVec = new THREE.Vector3();
   const tourPos = new THREE.Vector3();
   const tourAhead = new THREE.Vector3();
+  const coverLivePos = new THREE.Vector3(...COVER_SHOT.pos);
+  const introFromPos = new THREE.Vector3(...COVER_SHOT.pos);
+  let coverLiveYaw = COVER_SHOT.yaw;
+  let coverLivePitch = COVER_SHOT.pitch;
+  let introFromYaw = COVER_SHOT.yaw;
+  let introFromPitch = COVER_SHOT.pitch;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
@@ -165,6 +178,35 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   }
 
 
+
+  function enterValley() {
+    if (state.introPhase !== 'cover') return false;
+    audio.unlock();
+    keys.clear();
+    virtualMoveX = 0;
+    virtualMoveZ = 0;
+    virtualJumpQueued = false;
+    dragging = false;
+    activePointerId = null;
+
+    if (reducedMotionQuery && reducedMotionQuery.matches) {
+      state.introPhase = 'entering';
+      state.introProgress = 0.92;
+    } else {
+      state.introPhase = 'entering';
+      state.introProgress = 0.0;
+    }
+    introFromPos.copy(coverLivePos);
+    introFromYaw = coverLiveYaw;
+    introFromPitch = coverLivePitch;
+    return true;
+  }
+
+  function skipCover() {
+    state.introPhase = 'active';
+    state.introProgress = 1.0;
+  }
+
   function setVirtualMove(mx, mz) {
     virtualMoveX = THREE.MathUtils.clamp(mx, -1, 1);
     virtualMoveZ = THREE.MathUtils.clamp(mz, -1, 1);
@@ -179,6 +221,8 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   }
 
   function applyCameraPose({ x, y, z, yaw, pitch, mode } = {}) {
+    state.introPhase = 'active';
+    state.introProgress = 1.0;
     state.autoTour = false;
     if (mode === 'boat' && boatControl) {
       boatControl.boarded = true;
@@ -273,6 +317,7 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
 
   // Pointer drag look + click lake for ripples
   domElement.addEventListener('pointerdown', (e) => {
+    if (state.introPhase !== 'active') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePointerId !== null) return;
     audio.unlock();
@@ -318,6 +363,7 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   domElement.addEventListener(
     'wheel',
     (e) => {
+      if (state.introPhase !== 'active') return;
       if (state.photoMode) {
         camera.fov = THREE.MathUtils.clamp(camera.fov + e.deltaY * 0.025, 22, 85);
         camera.updateProjectionMatrix();
@@ -332,6 +378,7 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   );
 
   window.addEventListener('keydown', (e) => {
+    if (state.introPhase !== 'active') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const activeTag = document.activeElement ? document.activeElement.tagName : '';
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
@@ -348,7 +395,59 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
 
-  function update(dt, elapsed, timeOfDay, weatherState, onLandmarkChange) {
+  function update(dt, elapsed, timeOfDay, weatherState, onLandmarkChange, onIntroComplete) {
+    if (state.introPhase === 'cover') {
+      const calm = reducedMotionQuery && reducedMotionQuery.matches;
+      const swayX = calm ? 0 : Math.sin(elapsed * 0.28) * 0.22;
+      const swayY = calm ? 0 : Math.sin(elapsed * 0.41 + 0.8) * 0.045;
+      const swayZ = calm ? 0 : Math.cos(elapsed * 0.23) * 0.16;
+      coverLivePos.set(
+        COVER_SHOT.pos[0] + swayX,
+        COVER_SHOT.pos[1] + swayY,
+        COVER_SHOT.pos[2] + swayZ
+      );
+      coverLiveYaw = COVER_SHOT.yaw + (calm ? 0 : Math.sin(elapsed * 0.22) * 0.014);
+      coverLivePitch = COVER_SHOT.pitch + (calm ? 0 : Math.cos(elapsed * 0.31) * 0.006);
+
+      camera.position.copy(coverLivePos);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = coverLiveYaw;
+      camera.rotation.x = coverLivePitch;
+      camera.rotation.z = 0;
+      state.promptText = '';
+      return;
+    }
+
+    if (state.introPhase === 'entering') {
+      const dur = Math.max(0.15, COVER_SHOT.transitionSec);
+      state.introProgress = Math.min(1.0, state.introProgress + dt / dur);
+      const t = state.introProgress;
+      // Double smoothstep quintic-feel cinematic S-curve (zero jerk at start and landing)
+      const s1 = t * t * (3.0 - 2.0 * t);
+      const ease = s1 * s1 * (3.0 - 2.0 * s1);
+
+      camera.position.x = THREE.MathUtils.lerp(introFromPos.x, state.pos.x, ease);
+      camera.position.y = THREE.MathUtils.lerp(introFromPos.y, state.pos.y, ease);
+      camera.position.z = THREE.MathUtils.lerp(introFromPos.z, state.pos.z, ease);
+
+      let dYaw = state.yaw - introFromYaw;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = introFromYaw + dYaw * ease;
+      camera.rotation.x = THREE.MathUtils.lerp(introFromPitch, state.pitch, ease);
+      camera.rotation.z = 0;
+      state.promptText = '';
+
+      if (state.introProgress >= 1.0) {
+        state.introPhase = 'active';
+        audio.playFootstep('wood', false, false);
+        if (onIntroComplete) onIntroComplete();
+      }
+      return;
+    }
+
     if (state.photoMode) {
       camera.position.copy(state.pos);
       camera.rotation.order = 'YXZ';
@@ -668,6 +767,8 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
     toggleBoat,
     boardBoat,
     disembarkBoat,
+    enterValley,
+    skipCover,
     setVirtualMove,
     triggerJump,
     applyCameraPose,

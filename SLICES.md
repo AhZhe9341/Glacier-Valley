@@ -51,9 +51,17 @@
   - **6D 生态微生命与冬季冰缘**：湖面新增 4 只带柔和尾波涟漪游弋的潜鸟/水鸭、暖季晴夜岸边草甸漂浮 180 只暖黄萤火虫、隆冬浅水湖岸浮现半透明薄冰霜缘。
 
 
-### Slice 7（当前版本）：渲染修复、核显减负、生态闭环与无障碍加固
+### Slice 7：渲染修复、核显减负、生态闭环与无障碍加固
 - **触碰文件**：`.gitattributes`、`index.html`、`scripts/check.mjs`、`src/config.js`、`src/main.js`、`src/core/postProcess.js`、`src/env/skyAndLight.js`、`src/env/weather.js`、`src/env/audio.js`、`src/world/terrain.js`、`src/world/water.js`、`src/world/landmarks.js`、`src/world/mist.js`、`src/world/stream.js`、`src/world/foliage.js`、`src/world/tour.js`、`src/ui/controls.js`、`src/ui/styles.css`、`CONSTRAINTS.md`、`SLICES.md`、`README.md`、`README.zh-CN.md`
 - **已完成目标**：
   - **渲染与热路径修复**：北岸木屋发光窗格接入距离雾衰减消除雾天穿帮；平面倒影剔除雨雪与烟囱炊烟粒子；消除 `water.renderReflection()` 每帧数组分配；地形着色器移除未使用的 `uLightningFlash` 并复用 `micro`/`snowMask`/`totalWet`，每像素减少 8 个倍频程 FBM 噪声与 1 次纹理采样；摄影景深改为实时同步相机 `near/far` Uniform。
   - **核显填充率与生态细节**：低档画质自动切换 `1024×1024` 阴影贴图并跳过 9 采样泛光；湖面网格精简 57% 顶点并在平静水面跳过 20 槽涟漪循环；晨雾接入高度图软边消隐消除切坡硬边；隆冬山涧减缓流速并凝结岸边冰霜；山鹰在黑夜与暴风雪中自动归巢；所有一次性 Web Audio 节点补齐 `onended` 主动断连。
   - **无障碍、跨浏览器与门禁升级**：控制面板标题改为语义化 `<button>` 并同步 `aria-expanded` 与全量切换钮 `aria-pressed`；补齐 `:focus-visible` 焦点环、`prefers-reduced-motion`、Firefox 滑块样式、`100dvh` 与 iOS `safe-area-inset`；新增内联 SVG 图标与 OpenGraph 元信息；`scripts/check.mjs` 新增死 Uniform 检测与 `renderReflection` 数组分配硬拦截，新增 `.gitattributes` 统一 LF 换行。
+
+
+### Slice 8（当前版本）：电影片头式封面 — 不对称留白、实时呼吸运镜与无缝入戏
+- **触碰文件**：`index.html`、`src/config.js`、`src/main.js`、`src/world/tour.js`、`src/ui/controls.js`、`src/ui/styles.css`、`SLICES.md`、`README.md`、`README.zh-CN.md`
+- **已完成目标**：
+  - **专属片头机位与首帧预热**：新增 `COVER_SHOT` 斜向构图（右侧 2/3 同框呈现风化木栈道、黄铜煤油灯、轻晃木舟、冰川湖晨雾与北岸原木木屋炊烟，左下 1/3 留出干净湖水负空间），在揭开加载幕前预渲染完整首帧与平面倒影，叠加极慢速呼吸感运镜（自动遵循 `prefers-reduced-motion`）。
+  - **局部柔光暗角与三层极简排版**：摒弃全屏黑幕，仅在左下角文字区铺设局部椭圆柔化暗角，保留 3D 湖面与雪峰原色；只排布 `ALPINE VALLEY · 61°52′N`、衬线体主标题「冰川山谷」与细线入口按钮「踏入山谷 →」（支持点击及 `Enter`/`Space` 触发）。
+  - **1.2 秒无缝入戏与进场提示自动淡出**：点击入口同步解锁 HRTF 3D 声场，锁定干扰输入并以双平滑 S 曲线在 1.2 秒内平稳推镜至南岸栈道第一人称站立视角；落地后浮现控制面板与底部快捷键提示条，并在 9 秒后（或开始移动 2.2 秒后）自动柔和淡出；携带明信片 URL 参数（或 `?cover=0`）访问时自动跳过封面直达目标机位。

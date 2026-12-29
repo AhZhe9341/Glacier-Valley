@@ -54,6 +54,11 @@ async function boot() {
   const landmarks = createLandmarksSystem(scene, payload, textures, terrain.getHeight);
   const mist = createLakeMistSystem(scene, textures, terrain.terrainDataTexture);
 
+  // Bypass title cover automatically when opening a shared Postcard URL or ?cover=0
+  const urlParams = new URLSearchParams(window.location.search);
+  const hasPostcardParams = ['x', 'z', 't', 'w', 's', 'm', 'fov', 'ev', 'dof', 'lb'].some((k) => urlParams.has(k));
+  const startInCover = !hasPostcardParams && urlParams.get('cover') !== '0';
+
   const tour = createTourController(camera, canvas, {
     getHeight: terrain.getHeight,
     getSlope: terrain.getSlope,
@@ -62,6 +67,7 @@ async function boot() {
     resetBoatToPier: landmarks.resetBoatToPier,
     audio,
     water,
+    startInCover,
   });
 
   const appState = {
@@ -82,10 +88,11 @@ async function boot() {
     dofStrength: 0.0,
     focusDist: 24.0,
     letterbox: false,
+    coverActive: startInCover,
+    coverTransitioning: false,
   };
 
   // Stateless URL Postcard parameter hydration (zero localStorage!)
-  const urlParams = new URLSearchParams(window.location.search);
   const numParam = (k) => {
     const v = urlParams.get(k);
     if (v === null || v === '') return null;
@@ -228,6 +235,7 @@ async function boot() {
   }
 
   const ui = createUIControls(appState, {
+    onEnterValley: () => tour.enterValley(),
     onWeatherChange: (id) => weather.setWeather(id),
     onSeasonChange: (id) => {
       if (SEASON_PRESETS[id]) {
@@ -314,11 +322,37 @@ async function boot() {
     },
   });
 
-  // Dismiss loading curtain smoothly
-  requestAnimationFrame(() => loadingScreen.classList.add('hidden'));
-
   let prevTime = performance.now();
   let elapsed = 0;
+
+  // Render initial Frame #0 synchronously (including full planar lake reflection) before lifting loading curtain
+  {
+    tour.update(0.016, 0, appState.timeOfDay, weather.current, null, null);
+    const bootSky = sky.update(
+      appState.timeOfDay,
+      0,
+      camera.position,
+      weather.current,
+      weather.lightning,
+      seasonCurrent,
+      appState.auroraEnabled
+    );
+    const { weather: bootW } = weather.update(0, 0, appState.windSpeed, camera.position, bootSky);
+    bootW.totalSnowLineDrop = Math.min(30.5, bootW.snowLineDrop + seasonCurrent.snowLineDrop);
+    const { lanternState: bootLantern, cabinState: bootCabin } = landmarks.update(0.016, 0, bootSky, bootW, seasonCurrent);
+    terrain.update(0, bootSky, bootW, seasonCurrent);
+    water.update(0, bootSky, bootW, bootLantern, seasonCurrent, bootCabin);
+    stream.update(0, 0, bootSky, bootW, water, seasonCurrent);
+    foliage.update(0.016, 0, camera.position, bootSky, bootW, seasonCurrent, water);
+    mist.update(0, appState.timeOfDay, bootSky, bootW);
+    renderFrame(true);
+  }
+
+  // Dismiss loading curtain smoothly directly into the live breathing cover shot
+  requestAnimationFrame(() => {
+    loadingScreen.classList.add('hidden');
+    ui.focusCoverButton();
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       prevTime = performance.now();
@@ -374,8 +408,15 @@ async function boot() {
 
     wState.totalSnowLineDrop = Math.min(30.5, wState.snowLineDrop + seasonCurrent.snowLineDrop);
 
-    // Update first-person hiking / free-fly / auto-tour
-    tour.update(dt, elapsed, appState.timeOfDay, wState, (info) => ui.showLandmark(info));
+    // Update cinematic cover breathing shot / 1.2s entry glide / first-person hiking / rowing / free-fly
+    tour.update(
+      dt,
+      elapsed,
+      appState.timeOfDay,
+      wState,
+      (info) => ui.showLandmark(info),
+      () => ui.completeCoverEntry()
+    );
 
     // Update world systems
     const simDt = appState.photoMode ? 0 : dt;
