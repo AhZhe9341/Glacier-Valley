@@ -35,6 +35,9 @@ export function createPostProcess(renderer) {
     uLightningFlash: { value: 0.0 },
     uDofStrength: { value: 0.0 },
     uFocusDist: { value: 24.0 },
+    uCameraNear: { value: 0.15 },
+    uCameraFar: { value: 760.0 },
+    uBloomEnabled: { value: 1.0 },
     uLetterbox: { value: 0.0 },
   };
 
@@ -66,6 +69,9 @@ export function createPostProcess(renderer) {
       uniform float uLightningFlash;
       uniform float uDofStrength;
       uniform float uFocusDist;
+      uniform float uCameraNear;
+      uniform float uCameraFar;
+      uniform float uBloomEnabled;
       uniform float uLetterbox;
 
       varying vec2 vUv;
@@ -114,9 +120,9 @@ export function createPostProcess(renderer) {
         // Single-pass lightweight Photo Mode Depth-of-Field (uses existing depth buffer, zero extra targets)
         if (uDofStrength > 0.005) {
           float rawD = texture2D(tDepth, uv).r;
-          // Linearize depth for camera near=0.15, far=760.0
+          // Linearize depth using live camera near/far planes
           float zNdc = rawD * 2.0 - 1.0;
-          float linD = (2.0 * 0.15 * 760.0) / max(0.001, 760.0 + 0.15 - zNdc * (760.0 - 0.15));
+          float linD = (2.0 * uCameraNear * uCameraFar) / max(0.001, uCameraFar + uCameraNear - zNdc * (uCameraFar - uCameraNear));
           float coc = clamp(abs(linD - uFocusDist) / max(4.0, uFocusDist * 1.15), 0.0, 1.0) * uDofStrength;
           if (coc > 0.015) {
             float rad = coc * 4.5;
@@ -133,21 +139,23 @@ export function createPostProcess(renderer) {
           }
         }
 
-        // 9-tap subtle photographic bloom (only above threshold 1.08)
-        vec3 bloom = vec3(0.0);
-        float weights[9];
-        weights[0] = 0.075; weights[1] = 0.124; weights[2] = 0.075;
-        weights[3] = 0.124; weights[4] = 0.204; weights[5] = 0.124;
-        weights[6] = 0.075; weights[7] = 0.124; weights[8] = 0.075;
-        int idx = 0;
-        for (int y = -1; y <= 1; y++) {
-          for (int x = -1; x <= 1; x++) {
-            vec3 s = texture2D(tColor, uv + vec2(float(x), float(y)) * texel * 2.6).rgb;
-            float luma = dot(s, vec3(0.2126, 0.7152, 0.0722));
-            bloom += max(vec3(0.0), s - vec3(1.08)) * smoothstep(1.0, 1.8, luma) * weights[idx++];
+        // 9-tap subtle photographic bloom (skipped on Low quality tier to save iGPU bandwidth)
+        if (uBloomEnabled > 0.5) {
+          vec3 bloom = vec3(0.0);
+          float weights[9];
+          weights[0] = 0.075; weights[1] = 0.124; weights[2] = 0.075;
+          weights[3] = 0.124; weights[4] = 0.204; weights[5] = 0.124;
+          weights[6] = 0.075; weights[7] = 0.124; weights[8] = 0.075;
+          int idx = 0;
+          for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+              vec3 s = texture2D(tColor, uv + vec2(float(x), float(y)) * texel * 2.6).rgb;
+              float luma = dot(s, vec3(0.2126, 0.7152, 0.0722));
+              bloom += max(vec3(0.0), s - vec3(1.08)) * smoothstep(1.0, 1.8, luma) * weights[idx++];
+            }
           }
+          col += bloom * 0.28;
         }
-        col += bloom * 0.28;
 
         // 18-step depth-occluded screen-space God Rays
         if (uSunVisible > 0.001 && uGodRayStrength > 0.001 && uUnderwater < 0.5) {

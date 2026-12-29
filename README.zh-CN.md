@@ -19,7 +19,7 @@
 
 清晨 07:24，你站在伸入冰川湖的南岸旧木栈道上。贴水薄雾正沿着湖面缓缓漂移，远山山脊的投影压过花岗岩坡面，西北角的融雪山涧从碎石沟壑跌入湖湾。走到栈道尽头跨进系泊木舟，解缆划向湖心，对岸林缘的北欧原木避难所正升起细长炊烟。将时辰拨至晴朗冬夜，五层电离层极光在云隙后方展开，与防风煤油灯、北岸窗光一起倒映在带薄冰霜缘的湖面上。
 
-整套场景约 7,450 行原生 ES2022 JavaScript（18 个模块）、517 行 CSS 与 158 行 HTML，运行时仅依赖 `three`。所有几何体、12 张离屏 Canvas PBR 贴图、自定义着色器与空间化环境音均在客户端实时生成，不引入外部素材，也不读写 `localStorage`。
+整套场景约 7,600 行原生 ES2022 JavaScript（18 个模块）、558 行 CSS 与 164 行 HTML，运行时仅依赖 `three`。所有几何体、12 张离屏 Canvas PBR 贴图、自定义着色器与空间化环境音均在客户端实时生成，不引入外部素材，也不读写 `localStorage`。
 
 ## 场景与体验
 
@@ -116,7 +116,7 @@ npm run preview   # 本地预览 dist/ 生产产物
 
 | 硬件与分辨率 | 画质档位 | 平均帧率 | p95 帧时间 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `[TODO: 补充核显实测数据，如 Intel Iris Xe 1080p]` | 低 / 自动 | `[TODO]` | `[TODO]` | 倒影隔帧渲染、6 步高度图自阴影 |
+| `[TODO: 补充核显实测数据，如 Intel Iris Xe 1080p]` | 低 / 自动 | `[TODO]` | `[TODO]` | 1024 阴影贴图、倒影隔帧渲染、跳过泛光、6 步自阴影 |
 | `[TODO: 补充独显或 Apple Silicon 实测数据]` | 高 | `[TODO]` | `[TODO]` | 0.45x 平面倒影、14 步自阴影、18 步丁达尔光 |
 
 ## 目录结构
@@ -152,7 +152,7 @@ npm run preview   # 本地预览 dist/ 生产产物
 │       ├── controls.js         # 面板交互、快捷键、摄影参数、触控摇杆与分享提示
 │       └── styles.css          # 半透明 HUD 样式、三分线网格与移动端响应式布局
 ├── CONSTRAINTS.md              # 核显预算、合批红线、GLSL 安全与零存储工程规范
-└── SLICES.md                   # 增量切片迭代台账（Slice 1 至 Slice 6）
+└── SLICES.md                   # 增量切片迭代台账（Slice 1 至 Slice 7）
 ```
 
 ## 延伸文档与协议
@@ -160,7 +160,7 @@ npm run preview   # 本地预览 dist/ 生产产物
 | 文档 | 主题 |
 | :--- | :--- |
 | [`CONSTRAINTS.md`](./CONSTRAINTS.md) | 核显性能红线、Draw Call 合批规则、GLSL 安全与零存储约束 |
-| [`SLICES.md`](./SLICES.md) | Slice 1 至 Slice 6 逐切片功能范围与文件改动记录 |
+| [`SLICES.md`](./SLICES.md) | Slice 1 至 Slice 7 逐切片功能范围与文件改动记录 |
 
 基于 [Three.js](https://threejs.org/)（MIT）与 [Vite](https://vitejs.dev/)（MIT）构建，运行于浏览器原生 WebGL 2 与 Web Audio API。不包含任何第三方 3D 模型、图片贴图或录音素材。
 

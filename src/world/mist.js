@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { WORLD } from '../config.js';
 
-export function createLakeMistSystem(scene, textures) {
+export function createLakeMistSystem(scene, textures, terrainDataTexture) {
   const MIST_COUNT = 28;
   const geo = new THREE.PlaneGeometry(1, 1);
 
   const uniforms = {
     uTex: { value: textures.mistTex },
+    uTerrainData: { value: terrainDataTexture },
+    uTerrainSize: { value: WORLD.TERRAIN_SIZE },
     uTime: { value: 0 },
     uWind: { value: 0.45 },
     uOpacity: { value: 0.35 },
@@ -25,6 +27,7 @@ export function createLakeMistSystem(scene, textures) {
       uniform float uWind;
       varying vec2 vUv;
       varying float vFade;
+      varying vec3 vMWorldPos;
 
       void main() {
         vUv = uv;
@@ -39,6 +42,7 @@ export function createLakeMistSystem(scene, textures) {
         vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
         vec3 up = vec3(0.0, 1.0, 0.0);
         vec3 wp = p + right * (position.x * aParams.x) + up * (position.y * aParams.y);
+        vMWorldPos = wp;
 
         float dist = length(cameraPosition - p);
         // Smoothly fade when camera enters the mist bank or far away
@@ -49,15 +53,22 @@ export function createLakeMistSystem(scene, textures) {
     fragmentShader: /* glsl */ `
       precision mediump float;
       uniform sampler2D uTex;
+      uniform sampler2D uTerrainData;
+      uniform float uTerrainSize;
       uniform float uOpacity;
       uniform vec3 uColor;
       varying vec2 vUv;
       varying float vFade;
+      varying vec3 vMWorldPos;
 
       void main() {
         float texA = texture2D(uTex, vUv).a;
         float vertSoft = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.35, vUv.y);
-        float a = texA * vertSoft * vFade * uOpacity;
+        // Softly feather mist where billboard intersects rising shoreline or hills
+        vec2 duv = vMWorldPos.xz / uTerrainSize + 0.5;
+        float groundH = texture2D(uTerrainData, duv).r;
+        float terrainSoft = smoothstep(0.05, 1.75, vMWorldPos.y - groundH);
+        float a = texA * vertSoft * terrainSoft * vFade * uOpacity;
         if (a < 0.004) discard;
         gl_FragColor = vec4(uColor, a);
       }

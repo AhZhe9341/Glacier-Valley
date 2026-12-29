@@ -332,8 +332,12 @@ export function createTourController(camera, domElement, { getHeight, getSlope, 
   );
 
   window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
     audio.unlock();
     const code = e.code;
+    if (code === 'Space') e.preventDefault();
     keys.add(code);
     if (
       state.autoTour &&

@@ -381,12 +381,15 @@ export function createFoliageSystem(scene, payload, textures) {
   });
 
   const eagles = [];
+  let eagleVis = 1.0;
   for (let i = 0; i < 6; i++) {
     const m = new THREE.Mesh(eagleGeo, eagleMat);
-    m.scale.setScalar(0.85 + (i % 3) * 0.25);
+    const baseScale = 0.85 + (i % 3) * 0.25;
+    m.scale.setScalar(baseScale);
     scene.add(m);
     eagles.push({
       mesh: m,
+      baseScale,
       radius: 36 + i * 16,
       height: 44 + i * 9,
       speed: 0.085 + (i % 3) * 0.022,
@@ -558,8 +561,14 @@ export function createFoliageSystem(scene, payload, textures) {
     sharedUniforms.uFogColor.value.copy(skyState.fogColor);
     sharedUniforms.uFogDensity.value = 0.0021 * weatherState.fogMult;
 
+    // Eagles soar in daylight thermals and roost during dark night or severe storms
+    const eagleTarget = (skyState.dayFactor > 0.08 && weatherState.stormEnergy < 0.62 && weatherState.snowIntensity < 0.88) ? 1.0 : 0.0;
+    eagleVis += (eagleTarget - eagleVis) * Math.min(1.0, Math.max(0.005, dt) * 1.4);
+    const showEagles = eagleVis > 0.02;
     eagleUniforms.uTime.value = elapsed;
     for (const e of eagles) {
+      e.mesh.visible = showEagles;
+      if (!showEagles) continue;
       const a = elapsed * e.speed + e.phase;
       const nx = e.cx + Math.cos(a) * e.radius;
       const nz = e.cz + Math.sin(a) * e.radius;
@@ -567,6 +576,7 @@ export function createFoliageSystem(scene, payload, textures) {
       e.mesh.position.set(nx, ny, nz);
       e.mesh.rotation.y = -a;
       e.mesh.rotation.z = 0.22; // banking into the turn
+      e.mesh.scale.setScalar(e.baseScale * (0.35 + 0.65 * eagleVis));
     }
 
     // Dust motes shimmer during golden hour / clear sunlight

@@ -257,6 +257,9 @@ export function createAudioEngine() {
           pg.gain.linearRampToValueAtTime(cabFade * cabFade * (0.08 + Math.random() * 0.08), now + 0.006);
           pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
           pop.connect(pf).connect(pg).connect(firePanner);
+          pop.onended = () => {
+            try { pop.disconnect(); pf.disconnect(); pg.disconnect(); } catch { /* cleaned */ }
+          };
           pop.start(now, Math.random() * 2.0, 0.05);
         }
       }
@@ -294,6 +297,9 @@ export function createAudioEngine() {
     crackGain.gain.exponentialRampToValueAtTime(amp * (0.62 - distNorm * 0.3), now + 0.04);
     crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
     crackSrc.connect(crackFilter).connect(crackGain).connect(thunderPanner);
+    crackSrc.onended = () => {
+      try { crackSrc.disconnect(); crackFilter.disconnect(); crackGain.disconnect(); } catch { /* cleaned */ }
+    };
     crackSrc.start(now);
     crackSrc.stop(now + 0.74);
 
@@ -382,20 +388,27 @@ export function createAudioEngine() {
     env.connect(eaglePanner);
     env.connect(delay).connect(echoFilter).connect(echoGain).connect(eaglePanner);
 
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        vib.disconnect();
+        vibGain.disconnect();
+        formant.disconnect();
+        env.disconnect();
+      } catch { /* cleaned */ }
+      window.setTimeout(() => {
+        try {
+          delay.disconnect();
+          echoFilter.disconnect();
+          echoGain.disconnect();
+          eaglePanner.disconnect();
+        } catch { /* cleaned */ }
+      }, 650);
+    };
     osc.start(now);
     vib.start(now);
     osc.stop(now + 0.9);
     vib.stop(now + 0.9);
-
-    window.setTimeout(() => {
-      try {
-        eaglePanner.disconnect();
-        delay.disconnect();
-        echoGain.disconnect();
-      } catch {
-        // already cleaned up
-      }
-    }, 2200);
   }
 
 
@@ -419,6 +432,9 @@ export function createAudioEngine() {
     sg.gain.exponentialRampToValueAtTime(amp * 0.42, now + 0.22);
     sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
     splash.connect(sf).connect(sg).connect(underwaterFilter);
+    splash.onended = () => {
+      try { splash.disconnect(); sf.disconnect(); sg.disconnect(); } catch { /* cleaned */ }
+    };
     splash.start(now, Math.random() * 1.8, 0.45);
 
     // Layer 2: Delicate wooden oarlock rub/creak
@@ -436,6 +452,9 @@ export function createAudioEngine() {
     cg.gain.linearRampToValueAtTime(amp * 0.28, now + 0.06);
     cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
     creak.connect(cf).connect(cg).connect(underwaterFilter);
+    creak.onended = () => {
+      try { creak.disconnect(); cf.disconnect(); cg.disconnect(); } catch { /* cleaned */ }
+    };
     creak.start(now + 0.02);
     creak.stop(now + 0.21);
   }
@@ -458,6 +477,9 @@ export function createAudioEngine() {
     g.gain.linearRampToValueAtTime(0.055, now + 0.06);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
     osc.connect(flt).connect(g).connect(underwaterFilter);
+    osc.onended = () => {
+      try { osc.disconnect(); flt.disconnect(); g.disconnect(); } catch { /* cleaned */ }
+    };
     osc.start(now);
     osc.stop(now + 0.30);
   }
@@ -478,6 +500,9 @@ export function createAudioEngine() {
       og.gain.setValueAtTime(vol * 1.15, now);
       og.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
       osc.connect(og).connect(underwaterFilter);
+      osc.onended = () => {
+        try { osc.disconnect(); og.disconnect(); } catch { /* cleaned */ }
+      };
       osc.start(now);
       osc.stop(now + 0.1);
 
@@ -491,6 +516,9 @@ export function createAudioEngine() {
       tg.gain.setValueAtTime(vol * 0.65, now);
       tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
       tap.connect(tf).connect(tg).connect(underwaterFilter);
+      tap.onended = () => {
+        try { tap.disconnect(); tf.disconnect(); tg.disconnect(); } catch { /* cleaned */ }
+      };
       tap.start(now, Math.random() * 1.5, 0.07);
       return;
     }
@@ -532,6 +560,9 @@ export function createAudioEngine() {
     gain.gain.linearRampToValueAtTime(vol, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(filter).connect(gain).connect(underwaterFilter);
+    src.onended = () => {
+      try { src.disconnect(); filter.disconnect(); gain.disconnect(); } catch { /* cleaned */ }
+    };
     src.start(now, Math.random() * 2.0, dur + 0.02);
   }
 

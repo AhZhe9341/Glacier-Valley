@@ -943,6 +943,32 @@ export function createLandmarksSystem(scene, payload, textures, getHeight) {
     roughness: 0.24,
     metalness: 0.05,
   });
+  cabinWindowMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWWorldPos;`)
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vWWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        varying vec3 vWWorldPos;`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        float wDist = length(cameraPosition - vWWorldPos);
+        float wFog = clamp(1.0 - exp(-pow(max(0.0, wDist * uFogDensity), 1.38)), 0.0, 0.94);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, wFog);
+        #include <dithering_fragment>`
+      );
+  };
 
   const { stoneGeo: cabStoneGeo, logGeo: cabLogGeo, roofGeo: cabRoofGeo, windowGeo: cabWinGeo } = buildNordicCabinGeos();
   const cabStoneMesh = new THREE.Mesh(cabStoneGeo, cairnMat);

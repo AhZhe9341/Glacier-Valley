@@ -2,8 +2,14 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 6)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="运行于浏览器 Three.js 与 WebGL 2 之上的全程序化高山冰川湖谷模拟器，零外部模型、贴图与音频资源。" />
+  <meta name="theme-color" content="#0b0e13" />
+  <meta property="og:title" content="Glacier Valley · 冰川山谷 3D 风景模拟器" />
+  <meta property="og:description" content="Three.js + WebGL 2 全程序化高山冰川湖谷模拟器：极光夜空、登舟泛湖、北岸木屋与 HRTF 3D 空间声场。" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1724'/%3E%3Cpath d='M8 44 L25 16 L37 33 L46 21 L58 44 Z' fill='%237fb4d8'/%3E%3Cpath d='M25 16 L31 25 L25 27 L20 24 Z' fill='%23eef5fc'/%3E%3Crect x='8' y='46' width='50' height='6' rx='3' fill='%232b587a'/%3E%3C/svg%3E" />
+  <title>冰川山谷 · 写实 3D 风景模拟器 (Slice 7)</title>
   <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
 <body>
@@ -16,18 +22,18 @@
   </div>
 
   <aside id="panel-wrap" class="hud-layer" aria-label="环境与画质控制面板">
-    <div id="panel-header" class="panel-header">
-      <span class="panel-title">冰川山谷 · Slice 6</span>
-      <span class="panel-chevron">▼</span>
-    </div>
-    <div class="panel-body">
+    <button id="panel-header" class="panel-header" type="button" aria-expanded="true" aria-controls="panel-body">
+      <span class="panel-title">冰川山谷 · Slice 7</span>
+      <span class="panel-chevron" aria-hidden="true">▼</span>
+    </button>
+    <div id="panel-body" class="panel-body">
       <div class="ctrl-group">
         <div class="ctrl-row">
           <span>时辰光照</span>
           <span id="time-val" class="ctrl-val">07:24</span>
         </div>
         <input id="time-slider" type="range" min="0" max="24" step="0.05" value="7.4" aria-label="时辰光照" />
-        <button id="btn-cycle" class="ui-btn" type="button">昼夜循环: 关</button>
+        <button id="btn-cycle" class="ui-btn" type="button" aria-pressed="false">昼夜循环: 关</button>
       </div>
 
       <div class="ctrl-group">
@@ -39,7 +45,7 @@
         <div class="ctrl-row"><span>天气系统</span></div>
         <div id="weather-btns" class="btn-grid"></div>
         <div class="btn-grid-2" style="margin-top:2px;">
-          <button id="btn-aurora" class="ui-btn active" type="button">极光夜空: 开</button>
+          <button id="btn-aurora" class="ui-btn active" type="button" aria-pressed="true">极光夜空: 开</button>
           <button id="btn-aurora-night" class="ui-btn" type="button">✦ 极光午夜</button>
         </div>
       </div>
@@ -65,12 +71,12 @@
       <div class="ctrl-group">
         <div class="ctrl-row"><span>漫游与摄影</span></div>
         <div class="btn-grid-2">
-          <button id="btn-tour" class="ui-btn" type="button">自动巡游: 关</button>
-          <button id="btn-mode" class="ui-btn" type="button">视角: 第一人称</button>
+          <button id="btn-tour" class="ui-btn" type="button" aria-pressed="false">自动巡游: 关</button>
+          <button id="btn-mode" class="ui-btn" type="button" aria-pressed="false">视角: 第一人称</button>
         </div>
         <div class="btn-grid-2">
-          <button id="btn-boat" class="ui-btn" type="button">登舟泛湖 (F)</button>
-          <button id="btn-photo" class="ui-btn" type="button">摄影取景 (P)</button>
+          <button id="btn-boat" class="ui-btn" type="button" aria-pressed="false">登舟泛湖 (F)</button>
+          <button id="btn-photo" class="ui-btn" type="button" aria-pressed="false">摄影取景 (P)</button>
         </div>
         <button id="btn-share" class="ui-btn" type="button">✦ 复制明信片分享链接</button>
       </div>
@@ -85,7 +91,7 @@
       <div class="ctrl-group">
         <div class="ctrl-row">
           <span>程序化环境音</span>
-          <button id="btn-audio" class="ui-btn active" type="button" style="padding:2px 8px;">HRTF 3D: 开</button>
+          <button id="btn-audio" class="ui-btn active" type="button" aria-pressed="true" style="padding:2px 8px;">HRTF 3D: 开</button>
         </div>
         <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.65" aria-label="环境音量" />
       </div>
@@ -108,7 +114,7 @@
   <div id="touch-controls" class="hud-layer" aria-label="移动端触控控制">
     <div id="joy-base"><div id="joy-knob"></div></div>
     <div id="touch-actions">
-      <button id="touch-boat-btn" class="touch-pill" type="button">登舟</button>
+      <button id="touch-boat-btn" class="touch-pill" type="button" aria-pressed="false">登舟</button>
       <button id="touch-jump-btn" class="touch-pill" type="button">跳/升</button>
     </div>
   </div>
@@ -146,8 +152,8 @@
       <input id="focus-slider" type="range" min="4" max="140" step="2" value="24" aria-label="对焦距离" />
       <span id="focus-val" class="ctrl-val">24m</span>
     </div>
-    <button id="btn-letterbox" class="ui-btn" type="button" style="padding:5px 9px;">2.39:1</button>
-    <button id="btn-grid" class="ui-btn active" type="button" style="padding:5px 9px;">三分线</button>
+    <button id="btn-letterbox" class="ui-btn" type="button" aria-pressed="false" style="padding:5px 9px;">2.39:1</button>
+    <button id="btn-grid" class="ui-btn active" type="button" aria-pressed="true" style="padding:5px 9px;">三分线</button>
     <button id="btn-share-photo" class="ui-btn" type="button" style="padding:5px 9px;">分享链接</button>
     <button id="btn-export" class="ui-btn active" type="button" style="padding:5px 9px;">导出 PNG</button>
     <button id="btn-exit-photo" class="ui-btn" type="button" style="padding:5px 9px;">退出</button>

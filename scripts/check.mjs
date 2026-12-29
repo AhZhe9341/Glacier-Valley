@@ -117,10 +117,20 @@ for (const file of jsFiles) {
   for (const m of code.matchAll(/uniform\s+(?:float|int|vec2|vec3|vec4|mat3|mat4|sampler2D)\s+([a-zA-Z0-9_]+)\s*(?:\[[^\]]+\])?\s*;/g)) {
     if (!THREE_BUILTIN_UNIFORMS.has(m[1])) declaredUniforms.add(m[1]);
   }
+  // Strip comments, uniform declarations, JS object keys (uName:), and JS property accesses (.uName)
+  const strippedForUniformReads = code
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+    .replace(/uniform\s+(?:float|int|vec2|vec3|vec4|mat3|mat4|sampler2D)\s+[a-zA-Z0-9_]+\s*(?:\[[^\]]+\])?\s*;/g, '')
+    .replace(/\.[a-zA-Z0-9_]+/g, '')
+    .replace(/\b[a-zA-Z0-9_]+\s*:/g, '');
   for (const uName of declaredUniforms) {
     const hasJsBinding = new RegExp(`\\b${uName}\\s*:`).test(code);
     if (!hasJsBinding) {
       errors.push(`[Uniform Align] GLSL uniform '${uName}' in ${relPath(file)} has no matching JS binding`);
+    }
+    if (!new RegExp(`\\b${uName}\\b`).test(strippedForUniformReads)) {
+      errors.push(`[Dead Uniform] GLSL uniform '${uName}' in ${relPath(file)} is declared but never read in shader code`);
     }
   }
 }
@@ -155,11 +165,10 @@ for (const file of jsFiles) {
   for (const m of code.matchAll(/\b(?:const|let)\s+([A-Za-z0-9_]+)\s*=\s*\1\s*;/g)) {
     errors.push(`[TDZ Bug] Self-initialized variable '${m[1]}' in ${relPath(file)}`);
   }
-  const updateMatch = code.match(/function\s+(?:update|animate)\s*\([^)]*\)\s*\{([\s\S]*?)\n  \}/);
-  if (updateMatch) {
-    const body = updateMatch[1];
-    if (/new\s+THREE\.(?:Vector2|Vector3|Vector4|Matrix4|Quaternion|Color|Euler)\b|\.clone\(\)/.test(body)) {
-      warnings.push(`[Hot-Path Alloc] Possible per-frame allocation inside update/animate in ${relPath(file)}`);
+  for (const hotMatch of code.matchAll(/function\s+(?:update|animate|renderReflection)\s*\([^)]*\)\s*\{([\s\S]*?)\n  \}/g)) {
+    const body = hotMatch[1];
+    if (/new\s+THREE\.(?:Vector2|Vector3|Vector4|Matrix4|Quaternion|Color|Euler)\b|\.clone\(\)|new\s+Array\(|=\s*\[\s*\]/.test(body)) {
+      errors.push(`[Hot-Path Alloc] Per-frame allocation inside update/animate/renderReflection in ${relPath(file)}`);
     }
   }
 }

@@ -84,7 +84,6 @@ export function createTerrainSystem(scene, payload) {
   const uniforms = {
     uTerrainData: { value: terrainDataTexture },
     uTerrainSize: { value: WORLD.TERRAIN_SIZE },
-    uWaterLevel: { value: WORLD.WATER_LEVEL },
     uSunDir: { value: new THREE.Vector3(0.4, 0.5, -0.6).normalize() },
     uSunColor: { value: new THREE.Color(1.0, 0.94, 0.86) },
     uSkyColor: { value: new THREE.Color(0.55, 0.72, 0.88) },
@@ -97,7 +96,6 @@ export function createTerrainSystem(scene, payload) {
     uWetness: { value: 0.0 },
     uSnowLineDrop: { value: 0.0 },
     uNightFactor: { value: 0.0 },
-    uLightningFlash: { value: 0.0 },
     uShadowSteps: { value: 10 },
     uSeasonAutumn: { value: 0.0 },
     uSeasonWinter: { value: 0.0 },
@@ -131,7 +129,6 @@ export function createTerrainSystem(scene, payload) {
         `#include <common>
         uniform sampler2D uTerrainData;
         uniform float uTerrainSize;
-        uniform float uWaterLevel;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uSkyColor;
@@ -144,7 +141,6 @@ export function createTerrainSystem(scene, payload) {
         uniform float uWetness;
         uniform float uSnowLineDrop;
         uniform float uNightFactor;
-        uniform float uLightningFlash;
         uniform int uShadowSteps;
         uniform float uSeasonAutumn;
         uniform float uSeasonWinter;
@@ -266,13 +262,9 @@ export function createTerrainSystem(scene, payload) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float rMicro = cFbm(vWorldPos.xz * 0.35);
-        float rShoreWet = (1.0 - smoothstep(-0.2, 0.95, vWorldPos.y)) * smoothstep(-3.0, -0.1, vWorldPos.y);
-        float rStreamWet = texture2D(uTerrainData, worldToDataUv(vWorldPos.xz)).g;
-        float rSnow = smoothstep(31.0 - uSnowLineDrop, 40.0 - uSnowLineDrop, vWorldPos.y) * (1.0 - smoothstep(0.38, 0.66, 1.0 - normalize(vWorldNorm).y));
-        float rWet = clamp(max(max(rShoreWet, rStreamWet * 0.9), uWetness * (1.0 - rSnow * 0.85)), 0.0, 1.0);
-        roughnessFactor = mix(0.88 + rMicro * 0.1, 0.26, rWet);
-        roughnessFactor = mix(roughnessFactor, 0.48, rSnow * 0.65);
+        // Reuse micro, totalWet, and snowMask already computed in color_fragment
+        roughnessFactor = mix(0.88 + micro * 0.1, 0.26, totalWet);
+        roughnessFactor = mix(roughnessFactor, 0.48, snowMask * 0.65);
         `
       )
       .replace(
@@ -292,19 +284,15 @@ export function createTerrainSystem(scene, payload) {
         // Subtle sky bounce fill inside deep ridge shadows so shadows stay photographic, never crushed black
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uSkyColor * (1.0 - hmShadow) * 0.10 * (1.0 - uNightFactor * 0.85);
 
-        // View-dependent sunlit alpine Snow Glint micro-crystals (crisp winter diamond sparkles)
-        float glintSnowLine = 31.0 - uSnowLineDrop + (cFbm(vWorldPos.xz * 0.022) - 0.5) * 9.0 + normalize(vWorldNorm).z * 3.5;
-        float glintSlope = 1.0 - clamp(normalize(vWorldNorm).y, 0.0, 1.0);
-        float glintMask = smoothstep(glintSnowLine, glintSnowLine + 8.0, vWorldPos.y) * (1.0 - smoothstep(0.38, 0.65, glintSlope));
-        glintMask = max(glintMask, uSeasonWinter * smoothstep(2.0, 10.0, vWorldPos.y) * (1.0 - smoothstep(0.32, 0.60, glintSlope)) * 0.85);
-        if (glintMask > 0.2 && uSunDir.y > 0.06 && uNightFactor < 0.5) {
+        // View-dependent sunlit alpine Snow Glint micro-crystals (reuses snowMask & wN, zero extra FBM)
+        if (snowMask > 0.2 && uSunDir.y > 0.06 && uNightFactor < 0.5) {
           vec3 gView = normalize(cameraPosition - vWorldPos);
           vec3 gHalf = normalize(normalize(uSunDir) + gView);
           float gDistFade = 1.0 - smoothstep(14.0, 58.0, length(cameraPosition - vWorldPos));
           vec2 gCell = floor(vWorldPos.xz * 6.5 + gView.xz * 2.2);
           float gSpark = step(0.986, cHash(gCell));
-          float gAlign = pow(max(0.0, dot(normalize(vWorldNorm), gHalf)), 12.0);
-          reflectedLight.directSpecular += uSunColor * gSpark * gAlign * glintMask * macroShadow * gDistFade * (1.0 - uCloudDarkness * 0.8) * 1.85;
+          float gAlign = pow(max(0.0, dot(wN, gHalf)), 12.0);
+          reflectedLight.directSpecular += uSunColor * gSpark * gAlign * snowMask * macroShadow * gDistFade * (1.0 - uCloudDarkness * 0.8) * 1.85;
         }
         `
       )
@@ -443,7 +431,7 @@ export function createTerrainSystem(scene, payload) {
   if (boulderMesh.instanceColor) boulderMesh.instanceColor.needsUpdate = true;
   scene.add(boulderMesh);
 
-  function update(elapsed, skyState, weatherState, lightningState, seasonState = null) {
+  function update(elapsed, skyState, weatherState, seasonState = null) {
     uniforms.uSunDir.value.copy(skyState.sunDir);
     uniforms.uSunColor.value.copy(skyState.sunColor);
     uniforms.uSkyColor.value.copy(skyState.horizonColor);
@@ -459,7 +447,6 @@ export function createTerrainSystem(scene, payload) {
     uniforms.uSeasonAutumn.value = seasonState ? seasonState.autumn : 0.0;
     uniforms.uSeasonWinter.value = seasonState ? seasonState.winter : 0.0;
     uniforms.uNightFactor.value = skyState.nightFactor;
-    uniforms.uLightningFlash.value = lightningState.flash;
   }
 
   function setQualityTier(tierCfg) {

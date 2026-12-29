@@ -283,6 +283,8 @@ export function createWeatherSystem(scene) {
   return {
     current,
     lightning,
+    rainMesh,
+    snowMesh,
     setWeather,
     triggerLightning,
     update,

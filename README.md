@@ -19,7 +19,7 @@ A procedural alpine lake and glacier valley running in the browser on Three.js a
 
 You start at 07:24 on a weathered timber pier jutting out over an alpine glacial lake. Thin morning mist drifts across the water while ridge shadows slide down granite slopes and a northwest meltwater stream tumbles into the bay. Step into the moored wooden rowboat, cast off the line, and row toward the north-shore log refuge where chimney smoke rises into the valley wind. Shift the clock to midnight in winter and five-layer aurora curtains unfold behind the clouds, reflecting alongside the pier lantern and the cabin windows.
 
-The entire simulation is about 7,450 lines of ES2022 JavaScript across 18 modules, plus 517 lines of CSS and 158 lines of HTML. Its sole runtime dependency is `three`. Every mesh, PBR canvas texture, GLSL shader, and spatial audio source is synthesized at runtime, with no external models, images, audio files, or browser storage.
+The entire simulation is about 7,600 lines of ES2022 JavaScript across 18 modules, plus 558 lines of CSS and 164 lines of HTML. Its sole runtime dependency is `three`. Every mesh, PBR canvas texture, GLSL shader, and spatial audio source is synthesized at runtime, with no external models, images, audio files, or browser storage.
 
 ## Scenes
 
@@ -116,7 +116,7 @@ Runtime frame-time measurements across hardware tiers:
 
 | Hardware & Resolution | Tier | Avg FPS | p95 Frame Time | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `[TODO: add iGPU benchmark, e.g. Intel Iris Xe 1080p]` | Low / Auto | `[TODO]` | `[TODO]` | Alternate-frame reflection, 6 shadow steps |
+| `[TODO: add iGPU benchmark, e.g. Intel Iris Xe 1080p]` | Low / Auto | `[TODO]` | `[TODO]` | 1024 shadow map, alternate-frame reflection, bloom bypass, 6 shadow steps |
 | `[TODO: add desktop/Apple Silicon benchmark]` | High | `[TODO]` | `[TODO]` | 0.45x reflection, 14 shadow steps, 18 ray steps |
 
 ## Project layout
@@ -152,7 +152,7 @@ Runtime frame-time measurements across hardware tiers:
 │       ├── controls.js         # Panel bindings, hotkeys, photo controls, touch input, share toast
 │       └── styles.css          # Translucent HUD layout, photo grid, responsive mobile rules
 ├── CONSTRAINTS.md              # Integrated GPU budgets, code-first rules, and quality redlines
-└── SLICES.md                   # Slice-by-slice engineering ledger (Slice 1 through Slice 6)
+└── SLICES.md                   # Slice-by-slice engineering ledger (Slice 1 through Slice 7)
 ```
 
 ## Documentation & License
@@ -160,7 +160,7 @@ Runtime frame-time measurements across hardware tiers:
 | Document | Topic |
 | :--- | :--- |
 | [`CONSTRAINTS.md`](./CONSTRAINTS.md) | Hardware performance redlines, draw-call batching, GLSL safety, and zero-storage rules |
-| [`SLICES.md`](./SLICES.md) | Incremental delivery log covering Slice 1 (baseline) through Slice 6 (cabin, touch, wildlife) |
+| [`SLICES.md`](./SLICES.md) | Incremental delivery log covering Slice 1 (baseline) through Slice 7 (cabin, touch, wildlife, iGPU & a11y hardening) |
 
 Built with [Three.js](https://threejs.org/) (MIT) and [Vite](https://vitejs.dev/) (MIT) on browser-native WebGL 2 and Web Audio APIs. No third-party 3D models, image assets, or audio recordings are used.
 

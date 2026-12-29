@@ -62,6 +62,18 @@ export function createUIControls(appState, handlers) {
   const exitPhotoBtn = document.getElementById('btn-exit-photo');
 
 
+  function setPressed(btn, active) {
+    if (!btn) return;
+    const on = !!active;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  function syncPanelExpanded() {
+    const expanded = !panelWrap.classList.contains('collapsed');
+    panelHeader.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  }
+
   let toastTimer = null;
   function showToast(msg) {
     if (!toastMsg) return;
@@ -79,6 +91,7 @@ export function createUIControls(appState, handlers) {
     panelWrap.classList.add('collapsed');
     touchControls.classList.add('active');
   }
+  syncPanelExpanded();
 
   let joyPointerId = null;
   const maxJoyRadius = 38;
@@ -145,7 +158,7 @@ export function createUIControls(appState, handlers) {
   dofVal.textContent = `${Math.round(appState.dofStrength * 100)}%`;
   focusSlider.value = String(Math.round(appState.focusDist));
   focusVal.textContent = `${Math.round(appState.focusDist)}m`;
-  letterboxBtn.classList.toggle('active', appState.letterbox);
+  setPressed(letterboxBtn, appState.letterbox);
   const initEvVal = Math.log2(Math.max(0.25, appState.exposure));
   evSlider.value = initEvVal.toFixed(1);
   evVal.textContent = `${initEvVal >= 0 ? '+' : ''}${initEvVal.toFixed(1)}`;
@@ -162,13 +175,14 @@ export function createUIControls(appState, handlers) {
   });
   letterboxBtn.addEventListener('click', () => {
     appState.letterbox = !appState.letterbox;
-    letterboxBtn.classList.toggle('active', appState.letterbox);
+    setPressed(letterboxBtn, appState.letterbox);
     handlers.onLetterboxToggle(appState.letterbox);
   });
 
   // Collapse toggle
   panelHeader.addEventListener('click', () => {
     panelWrap.classList.toggle('collapsed');
+    syncPanelExpanded();
   });
 
   // Time slider & auto-cycle
@@ -181,7 +195,7 @@ export function createUIControls(appState, handlers) {
 
   cycleBtn.addEventListener('click', () => {
     appState.autoCycle = !appState.autoCycle;
-    cycleBtn.classList.toggle('active', appState.autoCycle);
+    setPressed(cycleBtn, appState.autoCycle);
     cycleBtn.textContent = appState.autoCycle ? '昼夜循环: 开' : '昼夜循环: 关';
   });
 
@@ -197,11 +211,13 @@ export function createUIControls(appState, handlers) {
   const weatherButtons = new Map();
   for (const preset of Object.values(WEATHER_PRESETS)) {
     const btn = document.createElement('button');
-    btn.className = 'ui-btn' + (preset.id === appState.weatherId ? ' active' : '');
+    btn.type = 'button';
+    btn.className = 'ui-btn';
+    setPressed(btn, preset.id === appState.weatherId);
     btn.textContent = preset.label;
     btn.addEventListener('click', () => {
       appState.weatherId = preset.id;
-      for (const [id, b] of weatherButtons) b.classList.toggle('active', id === preset.id);
+      for (const [id, b] of weatherButtons) setPressed(b, id === preset.id);
       handlers.onWeatherChange(preset.id);
     });
     weatherWrap.appendChild(btn);
@@ -213,12 +229,13 @@ export function createUIControls(appState, handlers) {
   // Season presets (Summer / Autumn / Winter)
   const seasonButtons = new Map();
   function syncSeasonButtons() {
-    for (const [id, b] of seasonButtons) b.classList.toggle('active', id === appState.seasonId);
+    for (const [id, b] of seasonButtons) setPressed(b, id === appState.seasonId);
   }
   for (const preset of Object.values(SEASON_PRESETS)) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'ui-btn' + (preset.id === appState.seasonId ? ' active' : '');
+    btn.className = 'ui-btn';
+    setPressed(btn, preset.id === appState.seasonId);
     btn.textContent = preset.label;
     btn.addEventListener('click', () => {
       appState.seasonId = preset.id;
@@ -231,7 +248,7 @@ export function createUIControls(appState, handlers) {
 
   // Nordic Aurora toggle & 1-click Aurora Night shortcut
   function syncAuroraBtn() {
-    auroraBtn.classList.toggle('active', appState.auroraEnabled);
+    setPressed(auroraBtn, appState.auroraEnabled);
     auroraBtn.textContent = appState.auroraEnabled ? '极光夜空: 开' : '极光夜空: 关';
   }
   auroraBtn.addEventListener('click', () => {
@@ -243,9 +260,9 @@ export function createUIControls(appState, handlers) {
     handlers.onJumpAuroraNight();
     timeSlider.value = String(appState.timeOfDay);
     timeVal.textContent = formatHour(appState.timeOfDay);
-    cycleBtn.classList.toggle('active', appState.autoCycle);
+    setPressed(cycleBtn, appState.autoCycle);
     cycleBtn.textContent = appState.autoCycle ? '昼夜循环: 开' : '昼夜循环: 关';
-    for (const [id, b] of weatherButtons) b.classList.toggle('active', id === appState.weatherId);
+    for (const [id, b] of weatherButtons) setPressed(b, id === appState.weatherId);
     syncSeasonButtons();
     syncAuroraBtn();
     syncTourAndMode();
@@ -262,7 +279,7 @@ export function createUIControls(appState, handlers) {
   ];
   function syncQualityButtons() {
     const activeId = appState.autoQuality ? 'auto' : appState.qualityTier;
-    for (const [id, b] of qualityButtons) b.classList.toggle('active', id === activeId);
+    for (const [id, b] of qualityButtons) setPressed(b, id === activeId);
     qualityModeVal.textContent = appState.autoQuality
       ? `自动(${QUALITY_TIERS[appState.qualityTier].label})`
       : `手动(${QUALITY_TIERS[appState.qualityTier].label})`;
@@ -291,6 +308,7 @@ export function createUIControls(appState, handlers) {
   // Viewpoints
   for (const vp of VIEWPOINTS) {
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'ui-btn';
     btn.textContent = vp.label;
     btn.addEventListener('click', () => {
@@ -303,7 +321,7 @@ export function createUIControls(appState, handlers) {
   // Audio controls
   audioBtn.addEventListener('click', () => {
     appState.audioEnabled = !appState.audioEnabled;
-    audioBtn.classList.toggle('active', appState.audioEnabled);
+    setPressed(audioBtn, appState.audioEnabled);
     audioBtn.textContent = appState.audioEnabled ? 'HRTF 3D: 开' : 'HRTF 3D: 静音';
     handlers.onAudioToggle(appState.audioEnabled);
   });
@@ -315,14 +333,14 @@ export function createUIControls(appState, handlers) {
 
   // Auto-Tour & Camera Mode
   function syncTourAndMode() {
-    tourBtn.classList.toggle('active', appState.autoTour);
+    setPressed(tourBtn, appState.autoTour);
     tourBtn.textContent = appState.autoTour ? '自动巡游: 开' : '自动巡游: 关';
-    modeBtn.classList.toggle('active', appState.cameraMode === 'fly');
+    setPressed(modeBtn, appState.cameraMode === 'fly');
     modeBtn.textContent = appState.cameraMode === 'fly' ? '视角: 自由航拍' : '视角: 第一人称';
     const inBoat = appState.cameraMode === 'boat';
-    boatBtn.classList.toggle('active', inBoat);
+    setPressed(boatBtn, inBoat);
     boatBtn.textContent = inBoat ? '离船登岸 (F)' : '登舟泛湖 (F)';
-    touchBoatBtn.classList.toggle('active', inBoat);
+    setPressed(touchBoatBtn, inBoat);
     touchBoatBtn.textContent = inBoat ? '离船' : '登舟';
   }
 
@@ -349,6 +367,7 @@ export function createUIControls(appState, handlers) {
   let showGrid = true;
   function setPhotoModeUI(active) {
     appState.photoMode = active;
+    setPressed(photoBtn, active);
     photoBar.classList.toggle('active', active);
     photoGrid.classList.toggle('active', active && showGrid);
     panelWrap.style.display = active ? 'none' : '';
@@ -359,7 +378,7 @@ export function createUIControls(appState, handlers) {
   exitPhotoBtn.addEventListener('click', () => setPhotoModeUI(false));
   gridToggleBtn.addEventListener('click', () => {
     showGrid = !showGrid;
-    gridToggleBtn.classList.toggle('active', showGrid);
+    setPressed(gridToggleBtn, showGrid);
     photoGrid.classList.toggle('active', appState.photoMode && showGrid);
   });
   fovSlider.addEventListener('input', () => {
@@ -374,9 +393,16 @@ export function createUIControls(appState, handlers) {
   });
   exportBtn.addEventListener('click', () => handlers.onExportPng());
 
-  // Global keyboard shortcuts (H = Hide UI, V = Fly/Walk, P = Photo Mode, M = Mute)
+  // Global keyboard shortcuts (guarded against browser Ctrl/Cmd/Alt shortcuts & focused form inputs)
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Escape' && appState.photoMode) {
+      setPhotoModeUI(false);
+      return;
+    }
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+
     if (e.code === 'KeyH') {
       document.body.classList.toggle('ui-hidden');
     } else if (e.code === 'KeyV' && !appState.photoMode) {
@@ -389,11 +415,9 @@ export function createUIControls(appState, handlers) {
       syncTourAndMode();
     } else if (e.code === 'KeyP') {
       setPhotoModeUI(!appState.photoMode);
-    } else if (e.code === 'Escape' && appState.photoMode) {
-      setPhotoModeUI(false);
     } else if (e.code === 'KeyM') {
       appState.audioEnabled = !appState.audioEnabled;
-      audioBtn.classList.toggle('active', appState.audioEnabled);
+      setPressed(audioBtn, appState.audioEnabled);
       audioBtn.textContent = appState.audioEnabled ? 'HRTF 3D: 开' : 'HRTF 3D: 静音';
       handlers.onAudioToggle(appState.audioEnabled);
     }

@@ -52,7 +52,7 @@ async function boot() {
   const stream = createStreamSystem(scene, terrain.getHeight);
   const foliage = createFoliageSystem(scene, payload, textures);
   const landmarks = createLandmarksSystem(scene, payload, textures, terrain.getHeight);
-  const mist = createLakeMistSystem(scene, textures);
+  const mist = createLakeMistSystem(scene, textures, terrain.terrainDataTexture);
 
   const tour = createTourController(camera, canvas, {
     getHeight: terrain.getHeight,
@@ -166,7 +166,9 @@ async function boot() {
     const cfg = QUALITY_TIERS[tierId] || QUALITY_TIERS.medium;
     appState.qualityTier = cfg.id;
     terrain.setQualityTier(cfg);
+    sky.setShadowMapSize(cfg.shadowMapSize);
     postProcess.uniforms.uGodRaySteps.value = cfg.godRaySteps;
+    postProcess.uniforms.uBloomEnabled.value = cfg.bloomEnabled;
     applySize(governor.getScale());
   }
 
@@ -180,6 +182,8 @@ async function boot() {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    postProcess.uniforms.uCameraNear.value = camera.near;
+    postProcess.uniforms.uCameraFar.value = camera.far;
     postProcess.setSize(w * pr, h * pr);
     water.setSize(w * pr, h * pr, cfg.reflectionScale);
   }
@@ -194,7 +198,7 @@ async function boot() {
   const streamPos = new THREE.Vector3();
   const lakePos = new THREE.Vector3();
   const eaglePos = new THREE.Vector3();
-  const reflectionHideList = [foliage.grassMesh, foliage.dustMesh, foliage.fireflyMesh, mist.mistMesh];
+  const reflectionHideList = [foliage.grassMesh, foliage.dustMesh, foliage.fireflyMesh, mist.mistMesh, landmarks.smokeMesh, weather.rainMesh, weather.snowMesh];
 
   let contextLost = false;
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -304,7 +308,7 @@ async function boot() {
       // Render synchronously with forced full reflection so PNG is guaranteed crisp
       renderFrame(true);
       const link = document.createElement('a');
-      link.download = `glacier-valley-slice6-${Date.now()}.png`;
+      link.download = `glacier-valley-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     },
@@ -376,9 +380,9 @@ async function boot() {
     // Update world systems
     const simDt = appState.photoMode ? 0 : dt;
     const { lanternState, cabinState } = landmarks.update(simDt, elapsed, skyState, wState, seasonCurrent);
-    terrain.update(elapsed, skyState, wState, lState, seasonCurrent);
+    terrain.update(elapsed, skyState, wState, seasonCurrent);
     water.update(elapsed, skyState, wState, lanternState, seasonCurrent, cabinState);
-    stream.update(simDt, elapsed, skyState, wState, water);
+    stream.update(simDt, elapsed, skyState, wState, water, seasonCurrent);
     foliage.update(simDt, elapsed, camera.position, skyState, wState, seasonCurrent, water);
     mist.update(elapsed, appState.timeOfDay, skyState, wState);
 
@@ -487,7 +491,7 @@ async function boot() {
 }
 
 boot().catch((err) => {
-  console.error('Failed to boot Glacier Valley V5:', err);
+  console.error('Failed to boot Glacier Valley:', err);
   const sub = document.getElementById('loader-sub');
   if (sub) sub.textContent = `初始化失败: ${err.message}`;
 });

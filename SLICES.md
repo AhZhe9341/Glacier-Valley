@@ -41,7 +41,7 @@
   - 新增 `'boat'` 第一人称泛湖模式（靠近木舟按 `F` 或点击面板「登舟泛湖」一键登船）：`W/S` 惯性划行、`A/D` 差速转向、`Shift` 加速、鼠标拖拽 360° 环顾，并带船身水深与栈道防碰撞保护。
   - 划桨入水同步触发左右桨尖涟漪、船尾尾波涟漪以及纯 Web Audio 合成的划水声与桨锁木质轻响（`playOarStroke` / `playBoatCreak`）；靠近栈道或浅滩按 `F` 靠岸下船，湖心按 `F` 自动安全返航系泊。
 
-### Slice 6（当前完整版）：全方位打磨 + 移动端触控 + 北岸原木避难所 + 明信片分享 + 生态补全
+### Slice 6：全方位打磨 + 移动端触控 + 北岸原木避难所 + 明信片分享 + 生态补全
 - **触碰文件**：`vite.config.js`、`index.html`、`src/config.js`、`src/main.js`、`src/core/governor.js`、`src/core/textures.js`、`src/core/postProcess.js`、`src/world/terrainMath.js`、`src/world/terrain.js`、`src/world/water.js`、`src/world/landmarks.js`、`src/world/foliage.js`、`src/world/tour.js`、`src/env/audio.js`、`src/ui/controls.js`、`src/ui/styles.css`、`SLICES.md`、`README.md`
 - **已完成目标**：
   - **5 处精细打磨**：修复湖心划船水声衰减（新增船速联动轻拍船壳水声）；水体新增晴夜月光银路高光，雪坡新增视角微晶闪烁（Snow Glint）；木桨外展改为帧率无关指数插值，低档画质启用平面倒影隔帧渲染省核显填充率；接入 `visibilitychange` 帧率窗口重置与 `webglcontextlost/restored` 优雅提示；`vite.config.js` 调整分包阈值消除 500kB 告警。
@@ -49,3 +49,11 @@
   - **6B 北岸北欧原木避难所**：在北岸（`-9.5, -62.0`）合批建造带深埋石基、原木榫角、雪顶斜坡、夜间暖光六格窗、石烟囱与 GPU 漂移炊烟的徒步避难所，湖面投出远岸窗光倒影，靠近触发 HRTF 3D 柴火壁炉噼啪声。
   - **6C URL 明信片分享 + 摄影升级**：无 `localStorage` 一键生成包含机位/时辰/天气/季节/极光/焦距/曝光/景深的分享链接；`P` 键摄影模式新增单通道深度景深（DoF + 对焦距离）与 2.39:1 电影宽银幕黑边（支持直出 PNG）。
   - **6D 生态微生命与冬季冰缘**：湖面新增 4 只带柔和尾波涟漪游弋的潜鸟/水鸭、暖季晴夜岸边草甸漂浮 180 只暖黄萤火虫、隆冬浅水湖岸浮现半透明薄冰霜缘。
+
+
+### Slice 7（当前版本）：渲染修复、核显减负、生态闭环与无障碍加固
+- **触碰文件**：`.gitattributes`、`index.html`、`scripts/check.mjs`、`src/config.js`、`src/main.js`、`src/core/postProcess.js`、`src/env/skyAndLight.js`、`src/env/weather.js`、`src/env/audio.js`、`src/world/terrain.js`、`src/world/water.js`、`src/world/landmarks.js`、`src/world/mist.js`、`src/world/stream.js`、`src/world/foliage.js`、`src/world/tour.js`、`src/ui/controls.js`、`src/ui/styles.css`、`CONSTRAINTS.md`、`SLICES.md`、`README.md`、`README.zh-CN.md`
+- **已完成目标**：
+  - **渲染与热路径修复**：北岸木屋发光窗格接入距离雾衰减消除雾天穿帮；平面倒影剔除雨雪与烟囱炊烟粒子；消除 `water.renderReflection()` 每帧数组分配；地形着色器移除未使用的 `uLightningFlash` 并复用 `micro`/`snowMask`/`totalWet`，每像素减少 8 个倍频程 FBM 噪声与 1 次纹理采样；摄影景深改为实时同步相机 `near/far` Uniform。
+  - **核显填充率与生态细节**：低档画质自动切换 `1024×1024` 阴影贴图并跳过 9 采样泛光；湖面网格精简 57% 顶点并在平静水面跳过 20 槽涟漪循环；晨雾接入高度图软边消隐消除切坡硬边；隆冬山涧减缓流速并凝结岸边冰霜；山鹰在黑夜与暴风雪中自动归巢；所有一次性 Web Audio 节点补齐 `onended` 主动断连。
+  - **无障碍、跨浏览器与门禁升级**：控制面板标题改为语义化 `<button>` 并同步 `aria-expanded` 与全量切换钮 `aria-pressed`；补齐 `:focus-visible` 焦点环、`prefers-reduced-motion`、Firefox 滑块样式、`100dvh` 与 iOS `safe-area-inset`；新增内联 SVG 图标与 OpenGraph 元信息；`scripts/check.mjs` 新增死 Uniform 检测与 `renderReflection` 数组分配硬拦截，新增 `.gitattributes` 统一 LF 换行。

@@ -83,6 +83,7 @@ export function createStreamSystem(scene, getHeight) {
     uFogColor: { value: new THREE.Color(0.60, 0.70, 0.78) },
     uFogDensity: { value: 0.0021 },
     uNightFactor: { value: 0.0 },
+    uSeasonWinter: { value: 0.0 },
   };
 
   const mat = new THREE.ShaderMaterial({
@@ -113,6 +114,7 @@ export function createStreamSystem(scene, getHeight) {
       uniform vec3 uFogColor;
       uniform float uFogDensity;
       uniform float uNightFactor;
+      uniform float uSeasonWinter;
 
       varying vec2 vUv;
       varying float vSlope;
@@ -131,8 +133,8 @@ export function createStreamSystem(scene, getHeight) {
       }
 
       void main() {
-        // Directional downhill flow accelerated by local slope
-        float flowSpeed = 1.65 + clamp(vSlope * 2.8, 0.0, 1.8);
+        // Directional downhill flow accelerated by local slope (slows partially in deep winter freeze)
+        float flowSpeed = (1.65 + clamp(vSlope * 2.8, 0.0, 1.8)) * (1.0 - uSeasonWinter * 0.38);
         vec2 fUv1 = vec2(vUv.x * 3.8, vUv.y * 1.4 - uTime * flowSpeed);
         vec2 fUv2 = vec2(vUv.x * 7.2 + 1.7, vUv.y * 2.8 - uTime * flowSpeed * 1.45);
         float n1 = noise(fUv1);
@@ -159,13 +161,18 @@ export function createStreamSystem(scene, getHeight) {
 
         vec3 col = mix(streamWater, foamCol, foam * 0.82) + uSunColor * spec;
 
+        // Crystalline winter rim-ice shelf along cold stream banks
+        float bankIce = smoothstep(0.46, 0.08, edge) * uSeasonWinter * smoothstep(0.22, 0.78, n2 * 0.7 + 0.3);
+        vec3 iceTint = mix(vec3(0.68, 0.80, 0.90), vec3(0.90, 0.95, 0.99), n1) * (0.28 + 0.72 * (1.0 - uNightFactor * 0.80));
+        col = mix(col, iceTint, bankIce * 0.86);
+
         float dist = length(cameraPosition - vWorldPos);
         float fog = clamp(1.0 - exp(-pow(max(0.0, dist * uFogDensity), 1.38)), 0.0, 0.94);
         col = mix(col, uFogColor, fog);
 
         // Fade smoothly at very top source & underwater mouth
         float endFade = smoothstep(0.0, 1.2, vUv.y) * smoothstep(-0.8, 0.15, vWorldPos.y);
-        float alpha = smoothstep(0.0, 0.24, edge) * (0.58 + foam * 0.38) * endFade;
+        float alpha = smoothstep(0.0, 0.24, edge) * clamp(0.58 + foam * 0.38 + bankIce * 0.34, 0.0, 0.98) * endFade;
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(col, alpha);
       }
@@ -178,19 +185,21 @@ export function createStreamSystem(scene, getHeight) {
 
   let inletRippleTimer = 0;
 
-  function update(dt, elapsed, skyState, weatherState, waterSystem) {
+  function update(dt, elapsed, skyState, weatherState, waterSystem, seasonState = null) {
     uniforms.uTime.value = elapsed;
     uniforms.uSunDir.value.copy(skyState.sunDir);
     uniforms.uSunColor.value.copy(skyState.sunColor);
     uniforms.uSkyColor.value.copy(skyState.horizonColor);
     uniforms.uFogColor.value.copy(skyState.fogColor);
     uniforms.uFogDensity.value = 0.0021 * weatherState.fogMult;
+    const winterAmt = seasonState ? seasonState.winter : 0.0;
     uniforms.uNightFactor.value = skyState.nightFactor;
+    uniforms.uSeasonWinter.value = winterAmt;
 
     // Periodic lake-inlet ripples where stream pours into the glacier lake
     inletRippleTimer -= dt;
     if (inletRippleTimer <= 0 && waterSystem) {
-      inletRippleTimer = 0.62;
+      inletRippleTimer = 0.62 + winterAmt * 0.45;
       waterSystem.addRipple(
         inletPoint.x + (Math.random() - 0.5) * 2.2,
         inletPoint.z + (Math.random() - 0.5) * 2.2,

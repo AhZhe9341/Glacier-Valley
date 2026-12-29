@@ -396,10 +396,21 @@ export function createSkyAndLight(scene) {
     };
   }
 
+  function setShadowMapSize(size) {
+    const target = size || 2048;
+    if (sunLight.shadow.mapSize.x === target && sunLight.shadow.mapSize.y === target) return;
+    sunLight.shadow.mapSize.set(target, target);
+    if (sunLight.shadow.map) {
+      sunLight.shadow.map.dispose();
+      sunLight.shadow.map = null;
+    }
+  }
+
   return {
     sunLight,
     hemiLight,
     skyMesh,
+    setShadowMapSize,
     update,
   };
 }

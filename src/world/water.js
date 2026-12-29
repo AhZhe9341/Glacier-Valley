@@ -30,6 +30,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     ripples.push(new THREE.Vector4(0, 0, -999, 0));
   }
   let rippleCursor = 0;
+  let lastRippleTime = -999;
+  const prevVis = new Array(16);
 
   const uniforms = {
     tReflection: { value: reflectionRT.texture },
@@ -55,10 +57,11 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     uCabinGlow: { value: 0.0 },
     uAuroraGlow: { value: 0.0 },
     uSeasonWinter: { value: 0.0 },
+    uHasActiveRipples: { value: 0 },
     uRipples: { value: ripples },
   };
 
-  const waterGeo = new THREE.PlaneGeometry(185, 185, 110, 110);
+  const waterGeo = new THREE.PlaneGeometry(185, 185, 72, 72);
   waterGeo.rotateX(-Math.PI / 2);
 
   const waterMat = new THREE.ShaderMaterial({
@@ -108,6 +111,7 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
       uniform float uCabinGlow;
       uniform float uAuroraGlow;
       uniform float uSeasonWinter;
+      uniform int uHasActiveRipples;
       uniform vec4 uRipples[${MAX_RIPPLES}];
 
       varying vec3 vWorldPos;
@@ -153,21 +157,23 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
         float hZ = waveHeight(vWorldPos.xz + vec2(0.0, eps), uTime, uWindSpeed);
         vec2 grad = vec2(hX - hC, hZ - hC) / eps * (0.16 + localRough * 0.34);
 
-        // Add interactive ripples (wading, clicks, raindrops, stream inlet)
+        // Add interactive ripples (early-outs across entire lake when no ripples are active)
         float rippleFoam = 0.0;
-        for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-          vec4 rp = uRipples[i];
-          float age = uTime - rp.z;
-          if (age > 0.0 && age < 4.5 && rp.w > 0.001) {
-            vec2 d = vWorldPos.xz - rp.xy;
-            float r = length(d);
-            float radius = age * 3.4;
-            float env = exp(-abs(r - radius) * 1.45) * exp(-age * 0.72) * rp.w;
-            if (env > 0.004) {
-              float phase = (r - radius) * 5.8;
-              float slopeR = cos(phase) * env * 1.35;
-              grad += (d / max(0.05, r)) * slopeR;
-              rippleFoam += max(0.0, sin(phase)) * env * 0.16;
+        if (uHasActiveRipples > 0) {
+          for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+            vec4 rp = uRipples[i];
+            float age = uTime - rp.z;
+            if (age > 0.0 && age < 4.5 && rp.w > 0.001) {
+              vec2 d = vWorldPos.xz - rp.xy;
+              float r = length(d);
+              float radius = age * 3.4;
+              float env = exp(-abs(r - radius) * 1.45) * exp(-age * 0.72) * rp.w;
+              if (env > 0.004) {
+                float phase = (r - radius) * 5.8;
+                float slopeR = cos(phase) * env * 1.35;
+                grad += (d / max(0.05, r)) * slopeR;
+                rippleFoam += max(0.0, sin(phase)) * env * 0.16;
+              }
             }
           }
         }
@@ -308,6 +314,8 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
   function addRipple(x, z, strength = 0.75, time = uniforms.uTime.value) {
     ripples[rippleCursor].set(x, z, time, strength);
     rippleCursor = (rippleCursor + 1) % MAX_RIPPLES;
+    lastRippleTime = time;
+    uniforms.uHasActiveRipples.value = 1;
   }
 
   function setSize(w, h, reflScale = 0.38) {
@@ -362,10 +370,9 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     proj.elements[10] = clipVec.z + 1.0;
     proj.elements[14] = clipVec.w;
 
-    const prevVis = [];
     waterMesh.visible = false;
     for (let i = 0; i < hideList.length; i++) {
-      prevVis.push(hideList[i].visible);
+      prevVis[i] = hideList[i].visible;
       hideList[i].visible = false;
     }
 
@@ -404,6 +411,7 @@ export function createWaterSystem(scene, renderer, terrainDataTexture) {
     }
     uniforms.uAuroraGlow.value = skyState.auroraStrength || 0.0;
     uniforms.uSeasonWinter.value = seasonState ? seasonState.winter : 0.0;
+    uniforms.uHasActiveRipples.value = (elapsed - lastRippleTime < 4.6) ? 1 : 0;
   }
 
   return {
